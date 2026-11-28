@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart' show PointerPanZoomEndEvent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -386,7 +387,14 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
     return false;
   }
 
-  void _up(PointerUpEvent event) {
+  void _up(PointerUpEvent event) => _endPull();
+
+  /// Kéo bằng trackpad (iPad) kết thúc bằng `PointerPanZoomEndEvent` chứ
+  /// không phải `PointerUpEvent`: không xử lý thì [_pull] còn nguyên và lần
+  /// chạm kế tiếp bị coi là vuốt đóng.
+  void _panZoomEnd(PointerPanZoomEndEvent event) => _endPull();
+
+  void _endPull() {
     final pull = _pull;
     _pull = 0;
     if (pull >= modalSwipeDismissDistance) {
@@ -424,6 +432,7 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerUp: _up,
+        onPointerPanZoomEnd: _panZoomEnd,
         onPointerCancel: _cancel,
         child: NotificationListener<ScrollNotification>(
           onNotification: _onScroll,

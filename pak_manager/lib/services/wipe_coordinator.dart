@@ -98,9 +98,14 @@ final class WipeCoordinator {
     this._invalidateSession,
     this._clearClipboard,
     this._onStep,
+    this._entityType,
   });
 
   final PakPaths _paths;
+
+  /// `stat` không theo symlink cho [vaultListsHeader]; `null` = `stat` thật.
+  /// Test tiêm để mô phỏng `stat` báo nhầm `notFound` (`DW-2.3-1`).
+  final Future<FileSystemEntityType> Function(String path)? _entityType;
   final LockoutGuard _guard;
   final SettingsStore _settings;
   final FileSyncPort _fileSync;
@@ -148,7 +153,7 @@ final class WipeCoordinator {
         return WipeResume.notNeeded;
       }
       // Lần kiểm thứ hai trước khi dọn im lặng (`DW-2.3-1`).
-      if (await vaultListsHeader(_paths)) {
+      if (await vaultListsHeader(_paths, entityType: _entityType)) {
         return WipeResume.failed;
       }
       if (state.isInitial && !await _vaultHasLeftovers()) {
@@ -270,23 +275,31 @@ final class WipeCoordinator {
 /// báo thư mục hay `notFound` (Dart đổi mọi lỗi `stat` thành `notFound`) thì
 /// vẫn liệt kê: chỉ `PathNotFoundException` mới là "không có"; mọi lỗi khác
 /// ném (người gọi coi là lỗi, không dọn).
-Future<bool> vaultListsHeader(PakPaths paths) async {
-  switch (await FileSystemEntity.type(paths.vaultDir, followLinks: false)) {
+///
+/// [entityType] thay `stat` của `vault/` (test mô phỏng `stat` báo nhầm);
+/// `null` = `FileSystemEntity.type` không theo symlink.
+Future<bool> vaultListsHeader(
+  PakPaths paths, {
+  Future<FileSystemEntityType> Function(String path)? entityType,
+}) async {
+  final stat =
+      entityType ??
+      (String path) => FileSystemEntity.type(path, followLinks: false);
+  switch (await stat(paths.vaultDir)) {
     case FileSystemEntityType.file || FileSystemEntityType.link:
       return false;
     default:
+      // Tên lấy từ `PakPaths` để lần kiểm này đi theo mọi lần đổi tên file.
+      final headerName = _baseName(paths.headerFile);
       try {
         return await Directory(paths.vaultDir)
             .list(followLinks: false)
-            .any((entry) => _baseName(entry.path) == _headerName);
+            .any((entry) => _baseName(entry.path) == headerName);
       } on PathNotFoundException {
         return false;
       }
   }
 }
-
-/// Tên mục `header` trong `vault/` (`PakPaths.headerFile`).
-const String _headerName = 'header';
 
 String _baseName(String path) {
   final normalized = path.replaceAll(r'\', '/');

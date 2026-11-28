@@ -314,8 +314,8 @@
 
 - id: DW-3.1-1
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
-  summary: Rủi ro còn lại của `DW-2.3-2` (người dùng chấp nhận): mật khẩu đúng ở lần thứ 10 mà ghi `failCount` 0 lỗi cả hai lần thì `unlock` trả `UnlockRetry` và đĩa vẫn giữ `failCount` 10. Tắt app ngay lúc đó (trước lần nhập kế ghi đè số 10) thì lần mở sau `bootstrap` trả `BootstrapWiping` và xóa vault của người vừa nhập đúng.
-  evidence: Low, hiếm (ghi `guard` lỗi ba lần liên tiếp, ví dụ đầy bộ nhớ, rồi tắt app trước khi thử lại). Test `fr04_ad08_tenth_correct_with_failed_reset_is_retry` ghim hành vi này (`realService().bootstrap()` → `BootstrapWiping`). Hướng sửa nếu cần: marker "đã nhập đúng" trong `guard` mà `bootstrap` tôn trọng, đổi FR-4/AD-8.
+  summary: Rủi ro còn lại của `DW-2.3-2` (người dùng chấp nhận): mật khẩu đúng ở lần thứ 10 mà ghi `failCount` 0 lỗi cả hai lần thì `unlock` trả `UnlockRetry` và đĩa vẫn giữ `failCount` 10. Tắt app trước khi một lần nhập kế ghi đè được số 10 thì lần mở sau `bootstrap` trả `BootstrapWiping` và xóa vault của người vừa nhập đúng. Trong lúc đĩa vẫn lỗi, lần nhập kế (ghi trước KDF lỗi) cũng trả `UnlockRetry` chứ không phải `UnlockUnavailable`, nên app không khuyên khởi động lại (review story 3.1 vòng 2).
+  evidence: Low, hiếm (ghi `guard` lỗi ba lần liên tiếp, ví dụ đầy bộ nhớ, rồi tắt app trước khi thử lại). Test `fr04_ad08_tenth_correct_with_failed_reset_is_retry` và `fr04_ad08_failed_overwrite_after_reset_retry_is_retry_not_unavailable` ghim hành vi này (`realService().bootstrap()` → `BootstrapWiping`). Hướng sửa nếu cần: marker "đã nhập đúng" trong `guard` mà `bootstrap` tôn trọng, đổi FR-4/AD-8.
 - id: DW-3.1-2
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: Trên Windows, file vừa xóa có thể còn trong danh sách thư mục (delete pending khi tiến trình khác, ví dụ trình quét virus, đang mở nó), nên lần kiểm thứ hai của `DW-2.3-1` thấy `header` và `bootstrap` trả `BootstrapUnavailable`. Gặp một lần ở `ad07_fsync_failure_after_header_rename_removes_header` khi chạy cả file test; chạy lại thì xanh.
@@ -332,3 +332,26 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: Form sheet tablet của `ModalPresenter` (`_FormSheetRoute`) căn giữa toàn màn và không đệm `viewInsets`, còn `CardFormSheet` cộng cả chiều cao bàn phím vào đệm dưới của danh sách; khi bàn phím mở, phần dưới form (ô Ghi chú, `card.saveFailed`) có thể nằm sau bàn phím.
   evidence: Medium chưa kiểm chứng (maybe-false, review story 3.1). Cần thử iPad ngang (cao 768) với `--flavor dev`: mở S9, focus ô Ghi chú, xem ô có nằm trên bàn phím không. Nếu bị che: route đệm `MediaQuery.viewInsetsOf(context).bottom` (hoặc dời hộp lên) và bỏ đệm bàn phím trong danh sách khi ở dáng tablet; gộp vào vòng kiểm máy thật (retro Epic 2 item 19).
+
+## Deferred from: code review of spec-3-1-tao-card-moi-va-xem-danh-sach-card.md, vòng 2 (2026-11-28)
+
+- id: DW-3.1-6
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: Mỗi lần Lưu card, `_VaultCardStore.write` chạy `VaultFileCodec.encodeCards` (JSON encode + AEAD toàn bộ danh sách, tới 16 MiB) đồng bộ trên isolate UI; với nhiều card (Epic 6: tới 10 000) có thể giật khung hình lúc lưu.
+  evidence: Medium chưa kiểm chứng (review story 3.1 vòng 2, blind-hunter). Cần đo `encodeCards` với 10 000 card trên máy thật; nếu vượt ngân sách khung hình thì chuyển encode sang isolate (DEK đi qua ranh giới isolate phải theo AD-22).
+- id: DW-3.1-7
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: `epic-3-context.md` (mục Cross-Story Dependencies) vẫn ghi `DW-2.3-1`, `DW-2.3-2`, `DW-2.5-2` là việc còn mở trước khi ghi `cards` thật, dù story 3.1 đã đóng; story sau đọc context có thể làm lại.
+  evidence: Low, có thật (review story 3.1 vòng 2, blind-hunter). Cập nhật khi biên dịch lại epic context, hoặc sửa tay đoạn đó.
+- id: DW-3.1-8
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: EXPERIENCE.md ghi nguồn `card.saveFailed` là `memlog` và `login.retry` là `[A]` ("đã ghi memlog"), nhưng `.memlog.md` không có mục nào cho hai chuỗi này; bản EN của `card.saveFailed` cũng phải là `[A]` theo chú giải.
+  evidence: Low, có thật (review story 3.1 vòng 2, blind-hunter). Quyết định nằm ở spec 3.1 ("Quyết định của người dùng 2026-11-28"); thêm mục memlog hoặc sửa cột Nguồn.
+- id: DW-3.1-9
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: Hàng Mật khẩu trên credential-card hiện `••••••••` bằng `Text` trần, không có nhãn trợ năng; VoiceOver/TalkBack đọc thành chuỗi dấu chấm.
+  evidence: Low, có thật (review story 3.1 vòng 2, blind-hunter). Story 3.2 thay hàng này bằng `SecretText` (che + nút mắt); đặt nhãn kiểu "mật khẩu đang ẩn" (key l10n mới) trong 3.2.
+- id: DW-3.1-10
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: Phần `recent` của `DW-2.5-2`: đường ghi `recent` (Epic 4, Recent của generator) phải đi qua cùng trần với lần mở khóa (`AccountService.maxDataFileBytes`, cùng phép kiểm như `CardStorePort` của `cards`), kèm test "ghi được thì mở được" cho `recent`.
+  evidence: Medium chưa xảy ra (review story 3.1 vòng 2, blind-hunter): `DW-2.5-2` gồm `cards`/`recent`, story 3.1 chỉ chặn `cards` và `DW-3.1-3` chỉ theo dõi import.

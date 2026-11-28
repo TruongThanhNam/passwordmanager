@@ -96,6 +96,42 @@ Mọi đường dẫn dưới `pak_manager/`.
 - Given nhiều card, when hiển thị, then thứ tự `createdAt` giảm dần, hòa theo id; FAB vẫn nổi khi cuộn.
 - Given `ModalPresenter` đã có 2 sheet, when mở sheet thứ 3, then bị từ chối; alert vẫn mở được.
 
+### Review Findings
+
+Vòng 2 (2026-11-28), diff `origin/main...HEAD` (`2c5bdee`, `d617ad2`). Lớp: B = blind-hunter, E = edge-case-hunter, V = verification-gap, A = acceptance-auditor.
+
+- [x] [Review][Patch] Sau `UnlockRetry` ở lần 10, nếu lần nhập kế cũng ghi `guard` lỗi thì S3 bảo "Hãy khởi động lại app", và khởi động lại thì vault bị xóa (E, medium). Ở lần nhập kế, `recordAttempt` ghi lỗi nên trả `UnlockUnavailable` → `createUnavailable` ("Không mở được dữ liệu của app. Hãy khởi động lại app."). Đĩa vẫn còn `failCount` 10 nên lần mở sau `bootstrap` trả `BootstrapWiping` và xóa vault. Như vậy app tự dẫn người dùng vào đúng rủi ro mà `DW-3.1-1` mô tả là "tắt app ngay lúc đó". Quyết định của người dùng (2026-11-28, hướng 1): nhớ rằng đĩa còn số 10 sau khi ghi về 0 thất bại; `recordAttempt` lỗi trong trạng thái đó thì trả `UnlockRetry`, không trả `UnlockUnavailable`. Đã sửa: cờ `_staleExhaustedOnDisk` trong `AccountService` (hết khi một lần ghi trước KDF thành công), test `fr04_ad08_failed_overwrite_after_reset_retry_is_retry_not_unavailable`, cập nhật doc `UnlockRetry`/`UnlockUnavailable` và `DW-3.1-1`. [`pak_manager/lib/services/account_service.dart:468`]
+- [x] [Review][Patch] `vaultListsHeader` không có chỗ tiêm `stat`, nên không test nào hỏng khi quay lại kiểm `type != directory`, đúng lỗi #1 của vòng 1 (V, medium). Thêm tham số `stat` tùy chọn (`AccountService` truyền `_entityType`) và test `stat` báo `notFound` cho `vault/` còn sống có `header` → `true`, `WipeResume.failed`, không xóa gì. [`pak_manager/lib/services/wipe_coordinator.dart:273`]
+- [x] [Review][Patch] Kéo bằng trackpad iPad ở đầu form để lại `_pull` ≥ 80 vì cử chỉ kết thúc bằng `PointerPanZoomEnd`, không phải `PointerUp`, nên lần chạm kế tiếp mở S12 hoặc đóng sheet sạch (E, low). Xử lý `onPointerPanZoomEnd` như `_up`. [`pak_manager/lib/features/shared/modal_presenter.dart:424`]
+- [x] [Review][Patch] `_headerName = 'header'` chép tay tên file thay vì lấy từ `PakPaths.headerFile`; đổi tên hay chỗ `header` thì lần kiểm thứ hai của `DW-2.3-1` âm thầm mất tác dụng (B, low). [`pak_manager/lib/services/wipe_coordinator.dart:289`]
+- [x] [Review][Patch] ~~Ô form S9 không có tên trợ năng~~ — không cần sửa: test semantics thăm dò trên code chưa sửa cho thấy node của ô đã mang nhãn (`Tiêu đề
+Bắt buộc`, ô Ghi chú là `Ghi chú`), vì nhãn `Text` gộp vào node của ô. Chuyển thành rejected (false). Gốc:: `FormFieldLabel` là node `Text` riêng, nên VoiceOver/TalkBack đọc ô là "Bắt buộc, text field" (riêng Ghi chú không có tên nào). Gộp nhãn vào ô (ví dụ `MergeSemantics` trong `LabeledFormField` và nhãn của `SecretField`/`SecretNoteField`), thêm test semantics (B, low). [`pak_manager/lib/features/shared/form_field_label.dart:53`]
+- [x] [Review][Patch] `DW-2.5-2` gồm cả `cards` lẫn `recent`, nhưng chỉ phần import được tách sang `DW-3.1-3`; đường ghi `recent` (Epic 4) không còn mục nào đòi trần ghi kèm test "ghi được thì mở được" (B, low). Thêm mục mới hoặc mở rộng `DW-3.1-3`. [`_bmad-output/implementation-artifacts/deferred-work.md:297`]
+- [x] [Review][Patch] Test `ux_dr01_form_and_s12_resolve_dark_colors` mang tên S12 nhưng không mở S12 (S12 tối đã có ở `modal_presenter_test` `ux_dr01_s12_resolves_dark_colors`). Comment "kể cả khi khóa" nói về trạng thái đang ghi mà test không tạo ra (B, V, low). Đổi tên, sửa comment, hoặc dựng trạng thái `_busy` thật. [`pak_manager/test/features/cards/card_form_sheet_test.dart:583`]
+- [x] [Review][Defer] `encodeCards` (JSON + AEAD cả danh sách, tối đa 16 MiB) chạy đồng bộ trên isolate UI mỗi lần Lưu [`pak_manager/lib/services/account_service.dart:618`] — deferred: medium chưa kiểm chứng; cần đo thời gian `encodeCards` với 10 000 card trên máy thật (Epic 6), `DW-3.1-6`.
+- [x] [Review][Defer] `epic-3-context.md` vẫn ghi `DW-2.3-1`/`DW-2.3-2`/`DW-2.5-2` là việc còn mở [`_bmad-output/implementation-artifacts/epic-3-context.md`] — deferred: tài liệu ngữ cảnh epic (agent-context), cập nhật khi biên dịch lại context, `DW-3.1-7`.
+- [x] [Review][Defer] EXPERIENCE.md ghi nguồn `card.saveFailed` là `memlog` và `login.retry` là `[A]` ("đã ghi memlog") nhưng `.memlog.md` không có mục nào [`_bmad-output/planning-artifacts/ux-designs/ux-passwordmanager-2026-10-26/EXPERIENCE.md:173`] — deferred: sửa tài liệu UX (spec khác), `DW-3.1-8`.
+- [x] [Review][Defer] Mật khẩu ẩn `••••••••` trên card không có nhãn trợ năng, trình đọc màn hình đọc thành chuỗi dấu chấm [`pak_manager/lib/features/cards/card_tile.dart:104`] — deferred: story 3.2 thay hàng này bằng `SecretText` (che + nút mắt), nhãn trợ năng thuộc phạm vi đó, `DW-3.1-9`.
+
+**Rejected** (vòng 2):
+- A1 false: `upsertCard` trả `CardSaved` khi khóa giữa lúc ghi là đúng, vì file đã commit. Ô "Lưu lúc vừa khóa" trong ma trận nói về phiên đã khóa trước khi gọi (`run()` trả `SessionLocked`). Trình tự khóa AD-9 cũng chờ `idle()` trước `lock()`.
+- A2 low: `createdAt` lấy lúc op chạy chứ không lúc bấm Lưu. Hàng đợi hiện chỉ có card nên chênh lệch chỉ vài ms; sửa phải thêm tham số. Story 3.6 xem lại khi có ghi bản nháp.
+- A3 false: `CupertinoTextField` tự resolve màu `style`, `placeholderStyle` và `cursorColor` (`cupertino_ui-1.1.4/lib/src/text_field.dart:1574-1593`), nên chữ mật khẩu S9 vẫn đúng màu tối. Mục `secret_field.dart:135` trong `DW-2.4-3` có thể chính nó là báo nhầm.
+- A4, B1 low: spec ghi `done` còn sprint-status ghi `review`. Bước 6 của workflow này đồng bộ lại.
+- A5 false: S9 tạo mới bắt đầu với form trống, nên "chưa thay đổi" = mọi ô rỗng là đúng. S10 (3.5) cần so với giá trị ban đầu, nhưng đó là phạm vi của 3.5.
+- B5 false: tab bar mờ đục (`surfaceToolbar` alpha FF), nên `CupertinoTabScaffold` đã tiêu `padding.bottom`; trên màn card `paddingOf(context).bottom` = 0, đệm dưới của danh sách và vị trí FAB khớp nhau. Test `fr20_ux_dr30_ux_dr27_…` ghim `fab.bottom = tabTop − margin`.
+- B8 low: chưa giới hạn độ dài ô; trần 64 KiB của import thuộc Epic 6, người dùng khó gõ hay dán > 64 KiB, và sửa cần quyết định giới hạn.
+- B11 false: `ModalSheetHandle` không rò: listener được gỡ ở `_PageSheetRoute.dispose` và `ListenableBuilder`; route đóng thì handle không còn tham chiếu.
+- B13 false: ở điện thoại, form bẩn đặt `detect = true`, nên `ux_dr45_fr64_long_press_drag_in_note_does_not_ask_s12` đã chạy đúng đường `GestureDetector` của tablet.
+- B14 false: op của `upsertCard` bọc mọi bước trong `try … on Object`, nên `Future` không bao giờ hoàn thành bằng lỗi và `_save` không kẹt `_busy`.
+- B15 low: `vault/` hay `header` là symlink chỉ xảy ra khi có người can thiệp vào sandbox; khi đó dọn chỉ gỡ liên kết.
+- E3 false: `vault/` là pipe hay socket thì liệt kê ném và người gọi không dọn gì. Đó là fail closed đúng như doc, và trạng thái này không xảy ra trong sandbox.
+- E4 low: surrogate lẻ khi dán là hiếm; sửa phải thêm nhánh kiểm.
+- E5 low: ký tự zero-width ở ô bắt buộc là hiếm; spec chỉ đòi coi khoảng trắng là trống.
+- B6 false (phát hiện khi sửa): node semantics của mỗi ô S9 đã mang nhãn của ô; không đổi code.
+
+Đã sửa (vòng 2): cờ `_staleExhaustedOnDisk` (`account_service.dart`); tham số `entityType` cho `vaultListsHeader`/`WipeCoordinator`, tên `header` lấy từ `PakPaths`; `onPointerPanZoomEnd` trong `_SheetFrame`; test mới `ad26_ad07_vault_stat_not_found_still_lists_header`, `ad26_ad07_create_with_vault_stat_missing_deletes_nothing`, `ux_dr45_trackpad_pull_does_not_leave_swipe_for_next_tap`, `fr04_ad08_failed_overwrite_after_reset_retry_is_retry_not_unavailable` (đều kiểm bằng đột biến: hỏng khi bỏ bản sửa); đổi tên `ux_dr01_form_resolves_dark_colors`; `DW-3.1-10`.
+
 ## Implementation Notes
 
 - `CardStorePort` nằm trong `vault_session.dart`, cài bởi `_VaultCardStore` trong `account_service.dart`; `nowUtcMs`, trần đọc/ghi và `entityType` tiêm được qua constructor `AccountService` cho test.

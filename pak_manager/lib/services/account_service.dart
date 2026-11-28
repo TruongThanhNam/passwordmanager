@@ -132,9 +132,11 @@ final class UnlockCorrupt extends UnlockResult {
 ///   không bao giờ dẫn tới xóa.
 /// - Mật khẩu đúng ở lần thứ 10 mà ghi `failCount` 0 xuống `guard` lỗi cả
 ///   hai lần (ghi lại một lần, `DW-2.3-2`): không mở phiên. RAM đã về 0 nên
-///   lần nhập kế ghi `failCount` 1 đè số 10 trên đĩa trước KDF. Nhánh này
-///   **có thể** dẫn tới xóa: tắt app ngay lúc đó khi đĩa vẫn lỗi thì lần mở
-///   sau còn thấy 10 và xóa vault (`DW-3.1-1`, rủi ro đã chấp nhận).
+///   lần nhập kế ghi `failCount` 1 đè số 10 trên đĩa trước KDF. Lần ghi đó
+///   cũng lỗi thì vẫn là [UnlockRetry] (không phải [UnlockUnavailable] với
+///   lời khuyên khởi động lại app), cho tới khi một lần ghi trước KDF thành
+///   công. Nhánh này **có thể** dẫn tới xóa: tắt app khi đĩa còn số 10 thì
+///   lần mở sau thấy 10 và xóa vault (`DW-3.1-1`, rủi ro đã chấp nhận).
 final class UnlockRetry extends UnlockResult {
   const UnlockRetry();
 
@@ -155,6 +157,8 @@ final class UnlockLockedOut extends UnlockResult {
 
 /// Không ghi được lần thử xuống `guard` trước KDF (AD-8): lần thử bị hủy,
 /// không chạy KDF, số lần thử còn lại không đổi (`create.unavailable`).
+/// Ngoại lệ: khi đĩa có thể còn `failCount` 10 của lần nhập đúng trước đó
+/// thì là [UnlockRetry] (`DW-2.3-2`).
 final class UnlockUnavailable extends UnlockResult {
   const UnlockUnavailable();
 
@@ -238,6 +242,11 @@ class AccountService {
 
   /// Có một lần [unlock] đang chạy; gọi chồng thì trả [UnlockBusy].
   bool _unlocking = false;
+
+  /// Mật khẩu đúng ở lần thứ 10 nhưng ghi `failCount` 0 lỗi cả hai lần: đĩa
+  /// có thể còn số 10 dù RAM đã về 0 (`DW-2.3-2`). Hết khi một lần ghi
+  /// trước KDF thành công (đè số 10).
+  bool _staleExhaustedOnDisk = false;
 
   /// Số lần thử còn lại trước khi bị chặn (FR-4), đọc từ RAM của
   /// [LockoutGuard]. Nguồn số {N} của `login.attempts`.
@@ -412,7 +421,9 @@ class AccountService {
   /// `unlock` không xóa gì. Mật khẩu đúng ở lần thứ 10 mà `recordSuccess`
   /// ghi lỗi → ghi lại đúng một lần; vẫn lỗi thì [UnlockRetry] và không mở
   /// phiên (`DW-2.3-2`): RAM đã về 0, lần nhập kế ghi `failCount` 1 đè số 10
-  /// trên đĩa.
+  /// trên đĩa. Tới khi đè được, ghi trước KDF lỗi cũng là [UnlockRetry]
+  /// chứ không phải [UnlockUnavailable]: lời khuyên khởi động lại app sẽ dẫn
+  /// tới lần mở thấy 10 và xóa vault.
   ///
   /// Chỉ ghi `guard`, không ghi hay xóa file vault nào. Bản `Uint8List` của
   /// mật khẩu luôn bị wipe; KEK luôn bị hủy; DEK bị hủy trừ khi đã chuyển cho
@@ -466,8 +477,13 @@ class AccountService {
       }
       // Ghi trước KDF: tắt app giữa chừng thì lần thử vẫn tính (FR-5).
       if (!await _guard.recordAttempt()) {
-        return const UnlockUnavailable();
+        // Đĩa có thể còn số 10 của người vừa nhập đúng: không khuyên khởi
+        // động lại app (`DW-2.3-2`).
+        return _staleExhaustedOnDisk
+            ? const UnlockRetry()
+            : const UnlockUnavailable();
       }
+      _staleExhaustedOnDisk = false;
       try {
         kek = await _deriveKek(pw, header.salt, header.kdf);
       } on Object {
@@ -495,6 +511,7 @@ class AccountService {
         // đúng: ghi lại một lần. Vẫn lỗi thì không mở phiên; RAM đã về 0 nên
         // lần nhập kế ghi 1 đè số 10 trước KDF (`DW-2.3-2`).
         if (!await _guard.recordSuccess()) {
+          _staleExhaustedOnDisk = true;
           return const UnlockRetry();
         }
       }
@@ -567,7 +584,7 @@ class AccountService {
     if (headerType != FileSystemEntityType.notFound) {
       return false;
     }
-    if (await vaultListsHeader(_paths)) {
+    if (await vaultListsHeader(_paths, entityType: _entityType)) {
       return false;
     }
     final vault = _paths.vaultDir;

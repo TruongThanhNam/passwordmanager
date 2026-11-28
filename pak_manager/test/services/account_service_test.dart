@@ -373,6 +373,28 @@ void main() {
       expect(File(paths.headerFile).readAsBytesSync(), [1, 2, 3]);
     });
 
+    test('ad26_ad07_create_with_vault_stat_missing_deletes_nothing', () async {
+      // `stat` báo nhầm `notFound` cho cả `vault/` lẫn `header`: lần kiểm
+      // thứ hai vẫn liệt kê `vault/` nên `create()` không dọn (`DW-2.3-1`).
+      final sync = RecordingFileSync();
+      final s = service(
+        writer: AtomicFileWriter(sync),
+        fileSync: sync,
+        entityType: (path) async =>
+            path == paths.headerFile || path == paths.vaultDir
+            ? FileSystemEntityType.notFound
+            : FileSystemEntity.type(path, followLinks: false),
+      );
+      Directory(paths.vaultDir).createSync();
+      File(paths.headerFile).writeAsBytesSync([1, 2, 3]);
+      File(paths.cardsFile).writeAsBytesSync([4]);
+
+      expect(await s.create(_password), isA<CreateFailure>());
+
+      expect(vaultNames(), ['cards', 'header']);
+      expect(File(paths.headerFile).readAsBytesSync(), [1, 2, 3]);
+    });
+
     test('ad26_cleanup_failure_is_bootstrap_unavailable', () async {
       final sync = RecordingFileSync(failAlways: true);
       final s = service(writer: AtomicFileWriter(sync), fileSync: sync);
@@ -1263,6 +1285,36 @@ void main() {
         expect(diskFailCount(), 0);
         expect(s.attemptsLeft, 10);
         expect(wipeSteps, isEmpty);
+        (result as UnlockSuccess).session.lock();
+      },
+    );
+
+    test(
+      'fr04_ad08_failed_overwrite_after_reset_retry_is_retry_not_unavailable',
+      () async {
+        installVault();
+        writeGuard(9);
+        // 1 (trước KDF, 10) xong; 2, 3 (đặt về 0) lỗi; 4 (lần nhập kế, ghi
+        // 1 đè 10) lỗi; 5 (lần nhập sau nữa) xong.
+        final flaky = flakyGuard({2, 3, 4});
+        final s = realService(guard: flaky.guard);
+        await s.bootstrap();
+        clock.advance(waitDuration);
+        flaky.writes[0] = 0;
+        expect(await s.unlock(fixturePw), isA<UnlockRetry>());
+
+        // Đĩa còn 10: không được trả `UnlockUnavailable` (lời khuyên khởi
+        // động lại app dẫn tới xóa vault).
+        expect(await s.unlock(fixturePw), isA<UnlockRetry>());
+        expect(flaky.writes[0], 4);
+        expect(derives, 1);
+        expect(diskFailCount(), 10);
+        expect(wipeSteps, isEmpty);
+
+        // Ghi đè được thì mở bình thường và thoát trạng thái này.
+        final result = await s.unlock(fixturePw);
+        expect(result, isA<UnlockSuccess>());
+        expect(diskFailCount(), 0);
         (result as UnlockSuccess).session.lock();
       },
     );

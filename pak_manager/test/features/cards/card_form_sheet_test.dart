@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -545,6 +546,36 @@ void main() {
     expect(find.byType(CardFormSheet), findsOneWidget);
   });
 
+  testWidgets('ux_dr45_trackpad_pull_does_not_leave_swipe_for_next_tap', (
+    tester,
+  ) async {
+    await _openForm(tester);
+    await _type(tester, 'card.field.note', 'ghi chú');
+
+    // Kéo xuống bằng trackpad trong vùng ô: kết thúc bằng PanZoomEnd, không
+    // có PointerUp.
+    final pan = await tester.startGesture(
+      tester.getCenter(find.text('Tiêu đề')),
+      kind: PointerDeviceKind.trackpad,
+    );
+    for (var i = 0; i < 10; i++) {
+      await pan.moveBy(const Offset(0, 30));
+      await tester.pump();
+    }
+    await pan.up();
+    await tester.pumpAndSettle();
+    if (find.byType(PakAlertDialog).evaluate().isNotEmpty) {
+      await tester.tap(find.text('Tiếp tục sửa'));
+      await tester.pumpAndSettle();
+    }
+
+    // Lần chạm kế tiếp không bị coi là vuốt đóng.
+    await tester.tap(find.text('Card mới'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PakAlertDialog), findsNothing);
+    expect(find.byType(CardFormSheet), findsOneWidget);
+  });
+
   testWidgets('ux_dr19_title_and_username_disable_smart_punctuation', (
     tester,
   ) async {
@@ -580,7 +611,8 @@ void main() {
     expect(store.writes, isEmpty);
   });
 
-  testWidgets('ux_dr01_form_and_s12_resolve_dark_colors', (tester) async {
+  // S12 tối: `modal_presenter_test.dart` › `ux_dr01_s12_resolves_dark_colors`.
+  testWidgets('ux_dr01_form_resolves_dark_colors', (tester) async {
     await _openForm(tester, appearance: Appearance.dark);
 
     final background = tester.widget<ColoredBox>(
@@ -624,7 +656,7 @@ void main() {
       _argb(PakColors.inkDisabled.darkColor),
     );
 
-    // Ô Mật khẩu dáng form cũng resolve nền tối, kể cả khi khóa.
+    // Ô Mật khẩu dáng form cũng resolve nền tối (trạng thái bật).
     final password = tester.widget<CupertinoTextField>(
       find.descendant(
         of: find.byKey(const ValueKey('card.field.password')),
