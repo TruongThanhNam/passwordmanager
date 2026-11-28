@@ -552,6 +552,41 @@ void main() {
       expect(diskGuard(), GuardState.initial);
     });
 
+    for (final guard in [GuardState.initial, const GuardState(failCount: 3)]) {
+      test('ad26_ad07_listed_header_without_account_is_failed_not_cleaned_'
+          '${guard.failCount}', () async {
+        // `stat` của người gọi báo nhầm "không có `header`" nhưng danh sách
+        // `vault/` vẫn có nó: không dọn im lặng.
+        seed(guard: guard);
+        final before = pakEntries();
+        final guardBefore = File(paths.guardFile).readAsBytesSync();
+        final sync = RecordingFileSync();
+        final steps = <WipeStep>[];
+        final r = await rig(sync: sync, onStep: steps.add);
+
+        expect(
+          await r.coordinator.resumeIfNeeded(hasAccount: false),
+          WipeResume.failed,
+        );
+
+        expect(pakEntries(), before);
+        expect(File(paths.guardFile).readAsBytesSync(), guardBefore);
+        expect(steps, isEmpty);
+        expect(sync.calls, isEmpty);
+      });
+    }
+
+    test('ad26_ad07_vault_lists_header_detects_only_header_entry', () async {
+      expect(await vaultListsHeader(paths), isFalse);
+      Directory(paths.vaultDir).createSync();
+      File(paths.cardsFile).writeAsBytesSync([1]);
+      File('${paths.vaultDir}${Platform.pathSeparator}header.tmp')
+          .writeAsBytesSync([2]);
+      expect(await vaultListsHeader(paths), isFalse);
+      Directory(paths.headerFile).createSync();
+      expect(await vaultListsHeader(paths), isTrue);
+    });
+
     test('ad26_fresh_install_does_nothing', () async {
       final sync = RecordingFileSync();
       final r = await rig(sync: sync);

@@ -31,6 +31,82 @@ final class SessionLocked<T> extends SessionResult<T> {
   String toString() => 'SessionLocked()';
 }
 
+/// Kết quả một lần ghi `vault/cards` qua [CardStorePort.write].
+sealed class CardWriteResult {
+  const CardWriteResult();
+}
+
+/// File `cards` mới đã commit (AD-7).
+final class CardWriteSuccess extends CardWriteResult {
+  const CardWriteSuccess();
+
+  @override
+  String toString() => 'CardWriteSuccess()';
+}
+
+/// Không mã hóa hay không ghi được; file `cards` cũ còn nguyên.
+final class CardWriteFailure extends CardWriteResult {
+  const CardWriteFailure();
+
+  @override
+  String toString() => 'CardWriteFailure()';
+}
+
+/// Bản mã hóa vượt trần đọc của lần mở khóa (`DW-2.5-2`): không ghi gì, để
+/// không bao giờ ghi ra file mà lần mở sau đọc thành `corrupt`.
+final class CardWriteTooLarge extends CardWriteResult {
+  const CardWriteTooLarge();
+
+  @override
+  String toString() => 'CardWriteTooLarge()';
+}
+
+/// Đường ra đĩa và nguồn id/thời gian của card cho [VaultSession] (AD-3,
+/// AD-7). `AccountService` cài bằng `VaultFileCodec` + `AtomicFileWriter`.
+abstract interface class CardStorePort {
+  /// UUIDv4 chữ thường mới, lấy từ CSPRNG (AD-16).
+  String newId();
+
+  /// Thời điểm hiện tại, UTC epoch ms (mốc `createdAt`, không phải hạn).
+  int nowUtcMs();
+
+  /// Mã hóa toàn bộ [cards] bằng [dek] rồi ghi nguyên tử `vault/cards`
+  /// đúng một lần. Không ném.
+  Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek);
+}
+
+/// Kết quả [VaultSession.upsertCard] khi phiên còn mở.
+sealed class CardSaveResult {
+  const CardSaveResult();
+}
+
+/// Card đã nằm trên đĩa và trong danh sách của phiên.
+final class CardSaved extends CardSaveResult {
+  const CardSaved(this.card);
+
+  final VaultCard card;
+
+  /// Không lộ nội dung card (AD-22).
+  @override
+  String toString() => 'CardSaved($card)';
+}
+
+/// Ghi lỗi; danh sách trong RAM không đổi, gọi lại được với cùng id.
+final class CardSaveFailed extends CardSaveResult {
+  const CardSaveFailed();
+
+  @override
+  String toString() => 'CardSaveFailed()';
+}
+
+/// Danh sách mới vượt trần kích thước file; không ghi, RAM không đổi.
+final class CardSaveTooLarge extends CardSaveResult {
+  const CardSaveTooLarge();
+
+  @override
+  String toString() => 'CardSaveTooLarge()';
+}
+
 /// Một thao tác trong hàng đợi tuần tự.
 final class _QueuedOp<T> {
   _QueuedOp(this.op);
@@ -55,17 +131,29 @@ final class _QueuedOp<T> {
 /// Mọi thao tác dùng DEK đi qua hàng đợi tuần tự [run]. Sau [lock], mọi
 /// method trả [SessionLocked] và không làm I/O. Chỉ `SessionController` gọi
 /// [lock] (ngoài các nhánh hủy phiên chưa trao cho `SessionGate`).
+///
+/// Card luôn được giữ theo thứ tự hiển thị (FR-18): `createdAt` giảm dần,
+/// hòa thì id tăng dần.
 final class VaultSession {
   VaultSession({
     required SecureKey this._dek,
     required List<VaultCard> cards,
     required List<RecentEntry> recent,
-  }) : _cards = List<VaultCard>.unmodifiable(cards),
+    this._cardStore,
+  }) : _cards = _sortedCards(cards),
        _recent = List<RecentEntry>.unmodifiable(recent);
 
   SecureKey? _dek;
   List<VaultCard> _cards;
   List<RecentEntry> _recent;
+
+  /// `null` = phiên không ghi được card (test, phiên giả): [upsertCard] trả
+  /// [CardSaveFailed], [newCardId] trả `null`.
+  final CardStorePort? _cardStore;
+
+  final StreamController<void> _cardsChanged = StreamController<void>.broadcast(
+    sync: true,
+  );
 
   final Queue<_QueuedOp<Object?>> _queue = Queue<_QueuedOp<Object?>>();
 
@@ -78,9 +166,79 @@ final class VaultSession {
   /// `true` sau [lock]: DEK đã hủy, dữ liệu giải mã đã bỏ tham chiếu.
   bool get isLocked => _dek == null;
 
-  /// Card đã giải mã.
+  /// Card đã giải mã, theo thứ tự hiển thị (bất biến).
   SessionResult<List<VaultCard>> readCards() =>
       isLocked ? const SessionLocked() : SessionOk(_cards);
+
+  /// Phát mỗi khi danh sách card trong RAM đổi (chỉ sau khi ghi đĩa thành
+  /// công). Broadcast; đóng khi [lock].
+  Stream<void> get cardsChanged => _cardsChanged.stream;
+
+  /// Id cho card sắp tạo (cấp lúc mở form, AD-6): bấm Lưu nhiều lần hay ghi
+  /// lại sau lỗi là upsert cùng id, không sinh card trùng. `null` khi phiên
+  /// đã khóa hoặc không có [CardStorePort].
+  String? newCardId() {
+    final store = _cardStore;
+    if (isLocked || store == null) {
+      return null;
+    }
+    return store.newId();
+  }
+
+  /// Thêm card mới hoặc thay card cùng [id] (AD-3, AD-7), trong hàng đợi
+  /// tuần tự [run]: dựng danh sách mới → ghi `vault/cards` đúng một lần →
+  /// chỉ khi ghi xong mới thay danh sách trong RAM và phát [cardsChanged].
+  ///
+  /// Card mới lấy `createdAt` = [CardStorePort.nowUtcMs] lúc op chạy; id đã
+  /// có giữ `createdAt` cũ nên không đổi vị trí (FR-18). Phiên đã khóa →
+  /// [SessionLocked], không I/O. Không ném.
+  Future<SessionResult<CardSaveResult>> upsertCard({
+    required String id,
+    required String title,
+    required String username,
+    required String password,
+    required String note,
+  }) {
+    final store = _cardStore;
+    return run<CardSaveResult>((dek) async {
+      if (store == null) {
+        return const CardSaveFailed();
+      }
+      try {
+        final index = _cards.indexWhere((c) => c.id == id);
+        final card = VaultCard(
+          id: id,
+          title: title,
+          username: username,
+          password: password,
+          note: note,
+          createdAt: index < 0 ? store.nowUtcMs() : _cards[index].createdAt,
+        );
+        final next = index < 0
+            ? [card, ..._cards]
+            : [
+                for (final c in _cards)
+                  if (c.id == id) card else c,
+              ];
+        final sorted = _sortedCards(next);
+        switch (await store.write(sorted, dek)) {
+          case CardWriteSuccess():
+            // Khóa trong lúc ghi: file đã commit nhưng phiên đã bỏ dữ liệu.
+            if (!isLocked) {
+              _cards = sorted;
+              _cardsChanged.add(null);
+            }
+            return CardSaved(card);
+          case CardWriteFailure():
+            return const CardSaveFailed();
+          case CardWriteTooLarge():
+            return const CardSaveTooLarge();
+        }
+      } on Object {
+        return const CardSaveFailed();
+      }
+    });
+  }
 
   /// Mục Recent đã giải mã.
   SessionResult<List<RecentEntry>> readRecent() =>
@@ -157,6 +315,7 @@ final class VaultSession {
     _cards = const [];
     _recent = const [];
     _cancelQueued();
+    unawaited(_cardsChanged.close());
     try {
       dek?.dispose();
     } on Object {
@@ -170,3 +329,13 @@ final class VaultSession {
       ? 'VaultSession(locked)'
       : 'VaultSession(cards: ${_cards.length}, recent: ${_recent.length})';
 }
+
+/// Bản sao bất biến của [cards] theo thứ tự hiển thị (FR-18): `createdAt`
+/// giảm dần, hòa thì id tăng dần.
+List<VaultCard> _sortedCards(Iterable<VaultCard> cards) =>
+    List<VaultCard>.unmodifiable(
+      <VaultCard>[...cards]..sort((a, b) {
+        final byTime = b.createdAt.compareTo(a.createdAt);
+        return byTime != 0 ? byTime : a.id.compareTo(b.id);
+      }),
+    );

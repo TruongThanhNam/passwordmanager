@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import 'form_field_label.dart';
 import 'theme/pak_colors.dart';
 import 'theme/pak_radius.dart';
 import 'theme/pak_spacing.dart';
@@ -26,8 +27,13 @@ const Set<ContextMenuButtonType> secretFieldMenuTypes = {
 ///   30 phút ở S3).
 /// - `controller.clear()` trong `dispose()`: rời màn là xóa nội dung.
 ///
-/// Dáng `text-field-login` (S1/S2/S3): cao [PakSpacing.buttonHeight], nền
-/// `surface-raised`, viền 1px `border`, bo [PakRadius.sm], đệm trái 15.
+/// Hai dáng:
+/// - `text-field-login` (S1/S2/S3, [label] `null`): cao
+///   [PakSpacing.buttonHeight], nền `surface-raised`, viền 1px `border`, bo
+///   [PakRadius.sm], đệm trái 15.
+/// - ô form có nhãn phía trên ([label] khác `null`, S9/S10…): cao
+///   [PakSpacing.rowHeight], nền `surface-sheet-cell`, bo [PakRadius.md],
+///   không viền, đệm trái [PakSpacing.cellInset].
 class SecretField extends StatefulWidget {
   const SecretField({
     super.key,
@@ -40,6 +46,7 @@ class SecretField extends StatefulWidget {
     this.enabled = true,
     this.revealLabel,
     this.hideLabel,
+    this.label,
   });
 
   /// Do nơi dùng tạo và hủy; [SecretField] xóa nội dung khi bị gỡ.
@@ -59,6 +66,9 @@ class SecretField extends StatefulWidget {
   /// nhãn.
   final String? revealLabel;
   final String? hideLabel;
+
+  /// Nhãn phía trên ô (dáng form); `null` = dáng `text-field-login`.
+  final String? label;
 
   @override
   State<SecretField> createState() => _SecretFieldState();
@@ -83,34 +93,20 @@ class _SecretFieldState extends State<SecretField> {
     super.dispose();
   }
 
-  static Widget _contextMenu(
-    BuildContext context,
-    EditableTextState editableTextState,
-  ) {
-    final items = [
-      for (final item in editableTextState.contextMenuButtonItems)
-        if (secretFieldMenuTypes.contains(item.type)) item,
-    ];
-    if (items.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return CupertinoAdaptiveTextSelectionToolbar.buttonItems(
-      anchors: editableTextState.contextMenuAnchors,
-      buttonItems: items,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final iconColor = CupertinoDynamicColor.resolve(
       widget.enabled ? PakColors.accent : PakColors.inkDisabled,
       context,
     );
-    final decoration = BoxDecoration(
-      color: PakColors.surfaceRaised,
-      border: Border.all(color: PakColors.border),
-      borderRadius: BorderRadius.circular(PakRadius.sm),
-    );
+    final form = widget.label != null;
+    final decoration = form
+        ? formCellDecoration(context)
+        : BoxDecoration(
+            color: PakColors.surfaceRaised,
+            border: Border.all(color: PakColors.border),
+            borderRadius: BorderRadius.circular(PakRadius.sm),
+          );
     final field = CupertinoTextField(
       controller: widget.controller,
       focusNode: widget.focusNode,
@@ -126,7 +122,7 @@ class _SecretFieldState extends State<SecretField> {
       textInputAction: widget.textInputAction,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,
-      contextMenuBuilder: _contextMenu,
+      contextMenuBuilder: _secretContextMenu,
       maxLines: 1,
       placeholder: widget.placeholder,
       placeholderStyle: PakTextStyles.body.copyWith(
@@ -134,7 +130,7 @@ class _SecretFieldState extends State<SecretField> {
       ),
       style: PakTextStyles.body.copyWith(color: PakColors.inkPrimary),
       cursorColor: PakColors.accent,
-      padding: const EdgeInsets.only(left: 15),
+      padding: EdgeInsets.only(left: form ? PakSpacing.cellInset : 15),
       // Ô khóa (bận) giữ nguyên nền vì decoration là của riêng ô.
       decoration: decoration,
       // Node riêng (container) có action tap: không bị gộp vào node của ô,
@@ -161,14 +157,118 @@ class _SecretFieldState extends State<SecretField> {
         ),
       ),
     );
-    // Phím tắt Copy/Cut (Ctrl/Cmd+C/X) vẫn chạy khi đang hiện mật khẩu: chặn
-    // `CopySelectionTextIntent` (cả copy lẫn cut) để không gì ra clipboard
-    // (AD-14). Action của EditableText là overridable nên ancestor thắng.
-    return Actions(
-      actions: <Type, Action<Intent>>{
-        CopySelectionTextIntent: DoNothingAction(),
-      },
-      child: SizedBox(height: PakSpacing.buttonHeight, child: field),
+    final sized = _blockCopyShortcuts(
+      SizedBox(
+        height: form ? PakSpacing.rowHeight : PakSpacing.buttonHeight,
+        child: field,
+      ),
+    );
+    final label = widget.label;
+    return label == null ? sized : LabeledFormField(label: label, field: sized);
+  }
+}
+
+/// Ô Ghi chú của form card (S9/S10, AD-14, FR-64): nhiều dòng, tự giãn theo
+/// nội dung, **không** che ký tự; cùng luật chống lộ với [SecretField]: dán
+/// được, menu ngữ cảnh không có Copy/Cut, phím tắt Copy/Cut không làm gì, tắt
+/// autofill/gợi ý/học bàn phím. `controller.clear()` trong `dispose()`.
+///
+/// Dáng ô form: nhãn [label] phía trên, nền `surface-sheet-cell`, bo
+/// [PakRadius.md], cao tối thiểu [PakSpacing.rowHeight], đệm dọc 11, không
+/// placeholder (Ghi chú tùy chọn).
+class SecretNoteField extends StatefulWidget {
+  const SecretNoteField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.focusNode,
+    this.onChanged,
+    this.enabled = true,
+  });
+
+  /// Do nơi dùng tạo và hủy; ô xóa nội dung khi bị gỡ.
+  final TextEditingController controller;
+  final String label;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final bool enabled;
+
+  /// Đệm dọc của ô Ghi chú (DESIGN.md › Layout).
+  static const double verticalPadding = 11;
+
+  @override
+  State<SecretNoteField> createState() => _SecretNoteFieldState();
+}
+
+class _SecretNoteFieldState extends State<SecretNoteField> {
+  @override
+  void dispose() {
+    widget.controller.clear();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final field = CupertinoTextField(
+      controller: widget.controller,
+      focusNode: widget.focusNode,
+      enabled: widget.enabled,
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      autofillHints: null,
+      smartDashesType: SmartDashesType.disabled,
+      smartQuotesType: SmartQuotesType.disabled,
+      keyboardType: TextInputType.multiline,
+      textInputAction: TextInputAction.newline,
+      onChanged: widget.onChanged,
+      contextMenuBuilder: _secretContextMenu,
+      minLines: 1,
+      maxLines: null,
+      style: PakTextStyles.body.copyWith(
+        color: CupertinoDynamicColor.resolve(PakColors.inkPrimary, context),
+      ),
+      cursorColor: CupertinoDynamicColor.resolve(PakColors.accent, context),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PakSpacing.cellInset,
+        vertical: SecretNoteField.verticalPadding,
+      ),
+      decoration: formCellDecoration(context),
+    );
+    return LabeledFormField(
+      label: widget.label,
+      field: _blockCopyShortcuts(
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: PakSpacing.rowHeight),
+          child: field,
+        ),
+      ),
     );
   }
 }
+
+/// Menu ngữ cảnh của ô bí mật: chỉ giữ [secretFieldMenuTypes].
+Widget _secretContextMenu(
+  BuildContext context,
+  EditableTextState editableTextState,
+) {
+  final items = [
+    for (final item in editableTextState.contextMenuButtonItems)
+      if (secretFieldMenuTypes.contains(item.type)) item,
+  ];
+  if (items.isEmpty) {
+    return const SizedBox.shrink();
+  }
+  return CupertinoAdaptiveTextSelectionToolbar.buttonItems(
+    anchors: editableTextState.contextMenuAnchors,
+    buttonItems: items,
+  );
+}
+
+/// Phím tắt Copy/Cut (Ctrl/Cmd+C/X) vẫn chạy khi chữ hiện rõ: chặn
+/// `CopySelectionTextIntent` (cả copy lẫn cut) để không gì ra clipboard
+/// (AD-14). Action của EditableText là overridable nên ancestor thắng.
+Widget _blockCopyShortcuts(Widget child) => Actions(
+  actions: <Type, Action<Intent>>{CopySelectionTextIntent: DoNothingAction()},
+  child: child,
+);

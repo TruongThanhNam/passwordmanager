@@ -135,4 +135,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonCancel => 'Cancel';
+
+  @override
+  String get commonSave => 'Save';
+
+  @override
+  String get emptyCards => 'No cards yet. Tap + to save your first login.';
+
+  @override
+  String get cardNewTitle => 'New Card';
+
+  @override
+  String get cardFieldTitle => 'Title';
+
+  @override
+  String get cardFieldUsername => 'Username';
+
+  @override
+  String get cardFieldPassword => 'Password';
+
+  @override
+  String get cardFieldNote => 'Note';
+
+  @override
+  String get cardRequired => 'Required';
+
+  @override
+  String get cardSaveFailed => 'Couldn\'t save the card. Please try again.';
+
+  @override
+  String get discardTitle => 'Discard changes?';
+
+  @override
+  String get discardKeepEditing => 'Keep Editing';
+
+  @override
+  String get discardDiscard => 'Discard';
 }

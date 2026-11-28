@@ -126,10 +126,14 @@ final class WipeCoordinator {
   /// Nạp `guard` vào RAM trước (chỉ đọc), rồi:
   ///
   /// 1. `wiping` hoặc `failCount` ≥ 10 → [WipeResume.pending] (chưa xóa).
-  /// 2. Không có tài khoản ([hasAccount] `false`) mà `vault/` còn entry hoặc
-  ///    `guard` khác `GuardState.initial` → [run] ngay, im lặng:
-  ///    [WipeResume.cleaned] hoặc [WipeResume.failed].
-  /// 3. Còn lại → [WipeResume.notNeeded].
+  /// 2. Không có tài khoản ([hasAccount] `false`) mà liệt kê `vault/` vẫn
+  ///    thấy mục `header` → [WipeResume.failed], không dọn gì: lần kiểm
+  ///    `stat` của người gọi có thể đã báo nhầm `notFound` khi file còn sống
+  ///    (Dart đổi mọi lỗi `stat` thành `notFound`, `DW-2.3-1`).
+  /// 3. Không có tài khoản mà `vault/` còn entry hoặc `guard` khác
+  ///    `GuardState.initial` → [run] ngay, im lặng: [WipeResume.cleaned]
+  ///    hoặc [WipeResume.failed].
+  /// 4. Còn lại → [WipeResume.notNeeded].
   ///
   /// Đọc đĩa lỗi (nạp `guard` hay liệt kê `vault/` ném) thì trả
   /// [WipeResume.failed], không dọn gì (fail closed). Không ném.
@@ -142,6 +146,10 @@ final class WipeCoordinator {
       }
       if (hasAccount) {
         return WipeResume.notNeeded;
+      }
+      // Lần kiểm thứ hai trước khi dọn im lặng (`DW-2.3-1`).
+      if (await vaultListsHeader(_paths)) {
+        return WipeResume.failed;
       }
       if (state.isInitial && !await _vaultHasLeftovers()) {
         return WipeResume.notNeeded;
@@ -251,6 +259,39 @@ final class WipeCoordinator {
       await _fileSync.fsyncDirectory(_paths.pakDir);
     }
   }
+}
+
+/// `true` khi danh sách của `vault/` (không theo symlink) có mục tên
+/// `header`, dù là file, liên kết hay thư mục. Lần kiểm thứ hai trước mọi
+/// đường dọn `vault/` khi `stat` báo không có `header` (`DW-2.3-1`): liệt kê
+/// thư mục không đi qua `stat` của chính `header`.
+///
+/// Chỉ bỏ qua liệt kê khi `vault/` chắc chắn là file hoặc liên kết. `stat`
+/// báo thư mục hay `notFound` (Dart đổi mọi lỗi `stat` thành `notFound`) thì
+/// vẫn liệt kê: chỉ `PathNotFoundException` mới là "không có"; mọi lỗi khác
+/// ném (người gọi coi là lỗi, không dọn).
+Future<bool> vaultListsHeader(PakPaths paths) async {
+  switch (await FileSystemEntity.type(paths.vaultDir, followLinks: false)) {
+    case FileSystemEntityType.file || FileSystemEntityType.link:
+      return false;
+    default:
+      try {
+        return await Directory(paths.vaultDir)
+            .list(followLinks: false)
+            .any((entry) => _baseName(entry.path) == _headerName);
+      } on PathNotFoundException {
+        return false;
+      }
+  }
+}
+
+/// Tên mục `header` trong `vault/` (`PakPaths.headerFile`).
+const String _headerName = 'header';
+
+String _baseName(String path) {
+  final normalized = path.replaceAll(r'\', '/');
+  final cut = normalized.lastIndexOf('/');
+  return cut < 0 ? normalized : normalized.substring(cut + 1);
 }
 
 /// Xóa [path] dù là file, liên kết hay thư mục (đệ quy), không theo liên

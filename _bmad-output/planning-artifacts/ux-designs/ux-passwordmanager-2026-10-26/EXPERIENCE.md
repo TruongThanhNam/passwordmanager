@@ -151,6 +151,7 @@ Cột **Nguồn**: `PRD` = chuỗi nguyên văn hoặc tên tham chiếu trong P
 | login.wrong | Sai mật khẩu. | Incorrect password. | | [A] |
 | login.attempts (FR-4) | Còn {N} lần thử trước khi dữ liệu bị xóa. | {N} attempts left before your data is erased. | | mock (VI) · [A] (EN) |
 | login.lockout (FR-4) | Thử lại sau {mm:ss} | Try again in {mm:ss} | Trên dòng `login.attempts` | mock (VI) · [A] (EN) |
+| login.retry (FR-7, TC-6) | Chưa kiểm tra được mật khẩu. Hãy thử lại. | Couldn't check the password. Please try again. | Trên dòng `login.attempts`. Hai trường hợp: KDF không chạy được (lần thử được hoàn lại); mật khẩu đúng ở lần thứ 10 nhưng không ghi được bộ đếm về 0 kể cả khi ghi lại (không mở phiên, lần nhập kế ghi đè bộ đếm) | [A] |
 | login.corrupt (FR-7) | Dữ liệu bị hỏng — Mật khẩu đúng nhưng không đọc được dữ liệu. Bạn có thể dùng "Xóa & Tạo tài khoản mới" rồi import lại từ file export. | Data is damaged — The password is correct but the data can't be read. You can use "Erase & Create New Account", then import your export file. | Trên dòng `login.attempts` | PRD ("Dữ liệu bị hỏng") · mock (VI) · [A] (EN) |
 | erase.title | Xóa toàn bộ dữ liệu? | Erase all data? | | mock (VI) · [A] (EN) |
 | erase.body | Mọi card, Recent và bản nháp sẽ bị xóa vĩnh viễn. Không thể khôi phục. | All cards, recent passwords and drafts will be permanently erased. This can't be undone. | | mock (VI) · [A] (EN) |
@@ -169,6 +170,7 @@ S3 không có placeholder trong ô mật khẩu chính.
 | draft.actions | Bỏ bản nháp / Tiếp tục | Discard Draft / Continue | | mock (VI) · [A] (EN) |
 | discard.title | Bỏ thay đổi? | Discard changes? | Chỉ tiêu đề, không thân | mock (VI) · [A] (EN) |
 | discard.actions | Tiếp tục sửa / Bỏ thay đổi | Keep Editing / Discard | | mock (VI) · [A] (EN) |
+| card.saveFailed | Không lưu được card. Hãy thử lại. | Couldn't save the card. Please try again. | inline-message dưới ô Ghi chú S9/S10 khi ghi lỗi hoặc vault vượt trần kích thước; form giữ dữ liệu, "Lưu" bấm lại được | memlog |
 | card.delete.title | Xóa card "{title}"? | Delete "{title}"? | | mock (VI) · [A] (EN) |
 | card.delete.body | Không thể hoàn tác. | This can't be undone. | | mock (VI) · [A] (EN) |
 | card.delete.actions | Hủy / Xóa | Cancel / Delete | | mock (VI) · [A] (EN) |
@@ -253,6 +255,7 @@ Bảng này mô tả hành vi; thị giác ở `DESIGN.md` › Components, tên 
 | Sai lần 1–4 | S3 | inline-message "Sai mật khẩu." + số lần còn lại cập nhật; ô giữ nguyên nội dung để sửa [ASSUMPTION]. Nhập lại đúng chuỗi sai trước đó không giảm số lần (FR-5). |
 | Đang chờ (lần 5–9) | S3 | Ô + "Đăng nhập" vô hiệu; dòng "Thử lại sau {mm:ss}" đếm ngược từng giây + số lần còn lại (FR-4). Sau reboot, đếm lại từ 30:00 (FR-6). "Xóa & Tạo tài khoản mới" **vẫn bấm được**. Hết giờ → về idle. |
 | Lần sai thứ 10 | S3 → S5 → S1 | Không dialog; app chuyển ngay S5 rồi S1 (FR-4, FR-12). |
+| Chưa kiểm tra được | S3 | inline-message `login.retry`; số lần còn lại không giảm; bấm "Đăng nhập" lại ngay. Dùng khi KDF lỗi, và khi mật khẩu đúng ở lần thứ 10 mà không ghi được bộ đếm về 0 (không mở phiên). |
 | Dữ liệu bị hỏng | S3 | inline-message `login.corrupt`; không giảm số lần (FR-7); không xóa. Người dùng tự chọn "Xóa & Tạo tài khoản mới". |
 | Xóa bị gián đoạn | Mở app → S5 | Xóa nốt rồi mới hiện S1 (FR-12). |
 | Validation mật khẩu chính / export | S2, S20, S22 | inline-message theo luật FR-2; nút chính vô hiệu tới khi hợp lệ và hai ô khớp. |
@@ -270,6 +273,7 @@ Bảng này mô tả hành vi; thị giác ở `DESIGN.md` › Components, tên 
 | Ghi chú thu gọn / mở rộng | credential-card | ≤ 3 dòng + "…" / toàn bộ (FR-17). Ghi chú ≤ 3 dòng: bấm không có tác dụng. |
 | Form trống / có thay đổi | S9, S10 | Sau mỗi thay đổi, app tự lưu bản nháp mã hóa, im lặng, không chỉ báo [ASSUMPTION]. "Lưu" vô hiệu khi thiếu Tiêu đề / Tên đăng nhập / Mật khẩu (FR-22). |
 | Lưu card | S9, S10 | Đóng sheet; card mới nằm trên cùng; bản nháp bị hủy (FR-26). Không toast [ASSUMPTION]. |
+| Lưu card không được | S9, S10 | Ghi lỗi hoặc vault vượt trần kích thước: sheet không đóng, giữ nguyên dữ liệu đã nhập, inline-message `card.saveFailed`; "Lưu" bấm lại được (ghi lại cùng card, không tạo card trùng). Đang ghi: "Hủy", "Lưu", vuốt xuống và Back bị chặn. |
 | Generator lần đầu | S14, S11 | Mọi loại bật, độ dài 16 (FR-35). |
 | Độ mạnh | S11 | "Password strength: Low / Medium / High" theo FR-34; chỉ chữ. Màn S14 **không** có nhãn này (FR-28). |
 | Recent có mục | S16 | Danh sách xen kẽ; "Xóa hết" bật. |

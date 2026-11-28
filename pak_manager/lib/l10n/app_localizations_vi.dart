@@ -131,4 +131,41 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get commonCancel => 'Hủy';
+
+  @override
+  String get commonSave => 'Lưu';
+
+  @override
+  String get emptyCards =>
+      'Chưa có card nào. Bấm + để lưu thông tin đăng nhập đầu tiên.';
+
+  @override
+  String get cardNewTitle => 'Card mới';
+
+  @override
+  String get cardFieldTitle => 'Tiêu đề';
+
+  @override
+  String get cardFieldUsername => 'Tên đăng nhập';
+
+  @override
+  String get cardFieldPassword => 'Mật khẩu';
+
+  @override
+  String get cardFieldNote => 'Ghi chú';
+
+  @override
+  String get cardRequired => 'Bắt buộc';
+
+  @override
+  String get cardSaveFailed => 'Không lưu được card. Hãy thử lại.';
+
+  @override
+  String get discardTitle => 'Bỏ thay đổi?';
+
+  @override
+  String get discardKeepEditing => 'Tiếp tục sửa';
+
+  @override
+  String get discardDiscard => 'Bỏ thay đổi';
 }

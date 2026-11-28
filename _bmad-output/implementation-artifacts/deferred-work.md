@@ -250,10 +250,12 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-2-3-tu-xoa-du-lieu-o-lan-sai-thu-10.md`
   summary: `bootstrap` suy ra "không có tài khoản" từ một lần `FileSystemEntity.type(vault/header)` (Dart đổi mọi lỗi `stat` thành `notFound`), rồi `WipeCoordinator.resumeIfNeeded` dọn im lặng `vault/` và `guard` còn sót.
   evidence: Chưa xác minh (maybe-false, nếu đúng là medium: mất vault không hỏi). Cần kiểm xem `stat` trên `header` có trả `notFound` khi file còn sống hay không (EIO, EACCES, iOS data protection khi máy khóa lúc app khởi động nền). Nếu có, thêm lần kiểm thứ hai (liệt kê `vault/` hoặc mở `header` để đọc) trước khi dọn im lặng, hoặc chỉ dọn khi `wiping`.
+  status: done — 2026-11-28 — SHA: điền sau khi commit story 3.1 (story 3.1, `spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`): `WipeCoordinator.resumeIfNeeded` liệt kê `vault/` trước khi dọn im lặng, thấy mục `header` thì trả `failed` (`BootstrapUnavailable`, không xóa gì); `create()` cũng từ chối dọn `vault/` khi danh sách còn `header`. Test `ad26_ad07_header_listed_but_stat_missing_deletes_nothing`, `ad26_ad07_listed_header_without_account_is_failed_not_cleaned_*`. Câu hỏi máy thật (`stat` có báo nhầm hay không) vẫn thuộc vòng kiểm máy thật của retro Epic 2.
 - id: DW-2.3-2
   source_spec: `_bmad-output/implementation-artifacts/spec-2-3-tu-xoa-du-lieu-o-lan-sai-thu-10.md`
   summary: Giảm nhẹ DW-2.1-3 chưa đóng hẳn: mật khẩu đúng ở lần thứ 10 mà `recordSuccess()` ghi lỗi thì `unlock` trả `UnlockUnavailable`, RAM về 0 còn đĩa giữ `failCount` 10; tắt app thì lần mở sau xóa vault của người vừa nhập đúng, còn thử lại cùng phiên thì ghi đè đĩa về 1.
   evidence: Medium, hiếm (ghi `guard` lỗi hai lần liên tiếp, ví dụ đầy bộ nhớ). Spec 2.3 chủ ý chỉ chặn đăng nhập ở `failCount` 10 (Design Notes). Hướng sửa: thử ghi lại `guard` khi hủy phiên hoặc giữ RAM ở 10 và chặn mở khóa tới khi khởi động lại; cần quyết định UX cho trạng thái "không ghi được".
+  status: done — 2026-11-28 — SHA: điền sau khi commit story 3.1 (story 3.1): `unlock` ghi lại `recordSuccess` một lần; vẫn lỗi thì `UnlockRetry` (`login.retry`), RAM `failCount` 0, lần nhập kế ghi 1 đè số 10 trước KDF. Test `fr04_ad08_tenth_correct_with_failed_reset_is_retry`, `fr04_ad08_retry_after_failed_reset_overwrites_ten_with_one`, `fr04_ad08_tenth_correct_reset_rewrite_succeeds_unlocks`. Rủi ro còn lại chuyển sang `DW-3.1-1`.
 
 ## Deferred from: code review of spec-2-3-tu-xoa-du-lieu-o-lan-sai-thu-10.md, vòng 2 (2026-11-22)
 
@@ -292,6 +294,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-2-5-du-lieu-bi-hong-khong-bao-gio-dan-toi-xoa.md`
   summary: `AccountService.maxDataFileBytes` (16 MiB) chỉ là trần đọc; chưa có trần ghi cho `cards`/`recent`, nên vault vượt 16 MiB ghi được rồi bị `UnlockCorrupt` vĩnh viễn khi mở.
   evidence: Medium chưa xảy ra: chưa có đường ghi `cards` (Epic 3) hay import (Epic 6: ≤ 10 000 card, mỗi chuỗi ≤ 64 KiB, nên về lý thuyết vượt 16 MiB). Con số 16 MiB do story 2.5 tự chọn, không có căn cứ AD/NFR. Khi dựng Epic 3 (ghi `cards`) và Epic 6 (import) phải chặn ghi vượt `maxDataFileBytes` hoặc nâng trần có căn cứ, kèm test "ghi được thì mở được".
+  status: done (chỉ đường ghi `cards`) — 2026-11-28 — SHA: điền sau khi commit story 3.1 (story 3.1): `CardStorePort` của `AccountService` từ chối ghi khi bản mã hóa > trần (`CardSaveTooLarge`, không ghi, RAM giữ nguyên); trần đọc và ghi là cùng một số (tiêm được cho test). Test `ad07_cards_exactly_at_cap_write_then_unlock`, `fr21_ad07_saved_card_reopens_after_unlock`. Đường ghi của import (Epic 6) tách sang `DW-3.1-3`.
 
 - id: DW-2.5-3
   source_spec: `_bmad-output/implementation-artifacts/spec-2-5-du-lieu-bi-hong-khong-bao-gio-dan-toi-xoa.md`
@@ -306,3 +309,26 @@
   evidence: Medium (unverified về tần suất), có từ trước story 2.5 và do FR-5 yêu cầu ("tắt app trước khi hoàn lượt vẫn tính là sai", test `fr06_tc06_app_killed_before_revert_still_counts`). Không phân biệt được "bị giết" với "tắt app để né đếm" nếu không có marker "lần thử đang chờ KDF" mà `bootstrap` xử lý khác, tức phải đổi FR-5 và spec 2.5 (Never: không sửa `bootstrap`). Cần kiểm trên máy yếu thật xem Argon2 64 MiB có bị giết không rồi mới quyết định. Gộp với kiểm KDF trên máy yếu của story 7.1 (như `DW-2.5-1`).
 
 - Ghi chú vòng 2: các phát hiện lặp lại `DW-2.5-1` (lặp `login.retry` không giới hạn), `DW-2.5-2` (trần 16 MiB một chiều) và `DW-2.5-3` (lỗi I/O thành `corrupt`) đã có mục, không tạo mục trùng.
+
+## Deferred from: build of spec-3-1-tao-card-moi-va-xem-danh-sach-card.md (2026-11-28)
+
+- id: DW-3.1-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: Rủi ro còn lại của `DW-2.3-2` (người dùng chấp nhận): mật khẩu đúng ở lần thứ 10 mà ghi `failCount` 0 lỗi cả hai lần thì `unlock` trả `UnlockRetry` và đĩa vẫn giữ `failCount` 10. Tắt app ngay lúc đó (trước lần nhập kế ghi đè số 10) thì lần mở sau `bootstrap` trả `BootstrapWiping` và xóa vault của người vừa nhập đúng.
+  evidence: Low, hiếm (ghi `guard` lỗi ba lần liên tiếp, ví dụ đầy bộ nhớ, rồi tắt app trước khi thử lại). Test `fr04_ad08_tenth_correct_with_failed_reset_is_retry` ghim hành vi này (`realService().bootstrap()` → `BootstrapWiping`). Hướng sửa nếu cần: marker "đã nhập đúng" trong `guard` mà `bootstrap` tôn trọng, đổi FR-4/AD-8.
+- id: DW-3.1-2
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: Trên Windows, file vừa xóa có thể còn trong danh sách thư mục (delete pending khi tiến trình khác, ví dụ trình quét virus, đang mở nó), nên lần kiểm thứ hai của `DW-2.3-1` thấy `header` và `bootstrap` trả `BootstrapUnavailable`. Gặp một lần ở `ad07_fsync_failure_after_header_rename_removes_header` khi chạy cả file test; chạy lại thì xanh.
+  evidence: Low, chỉ ảnh hưởng test trên Windows (iOS/Android gỡ mục thư mục ngay khi `unlink`). Cùng họ với `DW-2.1-1` (errno 145 khi dọn sandbox). Nếu test này lặp lại fail trên máy dev, thêm thử lại ngắn trong test hoặc gom vào helper của `DW-2.1-1`.
+- id: DW-3.1-3
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: Phần còn mở của `DW-2.5-2`: đường ghi `cards` của import (Epic 6, chèn tới 10 000 card) phải đi qua cùng trần với lần mở khóa (`AccountService.maxDataFileBytes`, qua `CardStorePort` hoặc cùng phép kiểm), kèm test "ghi được thì mở được" cho import.
+  evidence: Medium chưa xảy ra: story 3.1 chỉ chặn trần ở `VaultSession.upsertCard`; import chưa có. Theo giới hạn của Epic 6 (≤ 10 000 card, mỗi chuỗi ≤ 64 KiB) một file import hợp lệ vẫn có thể vượt 16 MiB, nên import phải từ chối (hoặc nâng trần có căn cứ) trước khi ghi.
+- id: DW-3.1-4
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: inline-message `card.saveFailed` trong `card_form_sheet.dart` là bản chép tay của `InlineMessage` (cùng khoảng cách, tự resolve màu) thay vì dùng widget dùng chung, vì `InlineMessage` còn lỗi màu tối của `DW-2.4-3`.
+  evidence: Low, có thật (review story 3.1, blind-hunter). Quy ước epic: component dùng chung chỉ có một bản trong `features/shared/`; hai bản sẽ lệch. Khi sửa `DW-2.4-3` (retro Epic 2 item 16), đổi chỗ này sang `InlineMessage` (giữ `Semantics(liveRegion: true)`).
+- id: DW-3.1-5
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
+  summary: Form sheet tablet của `ModalPresenter` (`_FormSheetRoute`) căn giữa toàn màn và không đệm `viewInsets`, còn `CardFormSheet` cộng cả chiều cao bàn phím vào đệm dưới của danh sách; khi bàn phím mở, phần dưới form (ô Ghi chú, `card.saveFailed`) có thể nằm sau bàn phím.
+  evidence: Medium chưa kiểm chứng (maybe-false, review story 3.1). Cần thử iPad ngang (cao 768) với `--flavor dev`: mở S9, focus ô Ghi chú, xem ô có nằm trên bàn phím không. Nếu bị che: route đệm `MediaQuery.viewInsetsOf(context).bottom` (hoặc dời hộp lên) và bỏ đệm bàn phím trong danh sách khi ở dáng tablet; gộp vào vòng kiểm máy thật (retro Epic 2 item 19).
