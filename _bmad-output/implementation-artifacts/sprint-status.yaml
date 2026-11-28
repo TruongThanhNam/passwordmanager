@@ -1,4 +1,4 @@
-# STATUS DEFINITIONS:
+﻿# STATUS DEFINITIONS:
 # ==================
 # Epic Status:
 #   - backlog: Epic not yet started
@@ -54,7 +54,7 @@ development_status:
   1-16-ghim-toolchain-và-bảo-vệ-cấu-trúc-ci-yml: done
   epic-1-retrospective: done
 
-  epic-2: in-progress
+  epic-2: done
   2-1-đếm-lần-nhập-sai-bền-vững: done
   2-2-thời-gian-chờ-30-phút-không-phụ-thuộc-đồng-hồ-máy: done
   2-3-tự-xóa-dữ-liệu-ở-lần-sai-thứ-10: done
@@ -253,5 +253,5 @@ action_items:
     action: "Chờ CI run 45024503357 xanh cho PR #26, chạy lại nếu fail do phân giải
       Gradle, ghi id run"
     owner: "namtruong"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
