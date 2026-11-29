@@ -130,6 +130,7 @@ void main() {
     FutureOr<void> Function()? invalidateSession,
     FutureOr<void> Function()? clearClipboard,
     void Function(WipeStep step)? onStep,
+    Future<FileSystemEntityType> Function(String path)? entityType,
   }) async {
     // `sync` chỉ là fsync của coordinator (`vault/`, `pak/`); `guard` và
     // `settings` ghi qua writer riêng để không lẫn vào dấu vết đó.
@@ -156,6 +157,7 @@ void main() {
         invalidateSession: invalidateSession,
         clearClipboard: clearClipboard,
         onStep: onStep,
+        entityType: entityType,
       ),
       guard: guard,
       settings: settings,
@@ -550,6 +552,61 @@ void main() {
         WipeResume.cleaned,
       );
       expect(diskGuard(), GuardState.initial);
+    });
+
+    for (final guard in [GuardState.initial, const GuardState(failCount: 3)]) {
+      test('ad26_ad07_listed_header_without_account_is_failed_not_cleaned_'
+          '${guard.failCount}', () async {
+        // `stat` của người gọi báo nhầm "không có `header`" nhưng danh sách
+        // `vault/` vẫn có nó: không dọn im lặng.
+        seed(guard: guard);
+        final before = pakEntries();
+        final guardBefore = File(paths.guardFile).readAsBytesSync();
+        final sync = RecordingFileSync();
+        final steps = <WipeStep>[];
+        final r = await rig(sync: sync, onStep: steps.add);
+
+        expect(
+          await r.coordinator.resumeIfNeeded(hasAccount: false),
+          WipeResume.failed,
+        );
+
+        expect(pakEntries(), before);
+        expect(File(paths.guardFile).readAsBytesSync(), guardBefore);
+        expect(steps, isEmpty);
+        expect(sync.calls, isEmpty);
+      });
+    }
+
+    test('ad26_ad07_vault_lists_header_detects_only_header_entry', () async {
+      expect(await vaultListsHeader(paths), isFalse);
+      Directory(paths.vaultDir).createSync();
+      File(paths.cardsFile).writeAsBytesSync([1]);
+      File('${paths.vaultDir}${Platform.pathSeparator}header.tmp')
+          .writeAsBytesSync([2]);
+      expect(await vaultListsHeader(paths), isFalse);
+      Directory(paths.headerFile).createSync();
+      expect(await vaultListsHeader(paths), isTrue);
+    });
+
+    test('ad26_ad07_vault_stat_not_found_still_lists_header', () async {
+      // `stat` báo nhầm `notFound` cho cả `vault/` lẫn `header` (Dart đổi
+      // mọi lỗi `stat` thành `notFound`) trong khi cả hai còn sống: vẫn
+      // liệt kê, vẫn thấy `header`, không dọn (`DW-2.3-1`).
+      Future<FileSystemEntityType> blind(String path) async =>
+          FileSystemEntityType.notFound;
+      seed(guard: const GuardState(failCount: 3));
+      final before = pakEntries();
+      final steps = <WipeStep>[];
+      final r = await rig(onStep: steps.add, entityType: blind);
+
+      expect(await vaultListsHeader(paths, entityType: blind), isTrue);
+      expect(
+        await r.coordinator.resumeIfNeeded(hasAccount: false),
+        WipeResume.failed,
+      );
+      expect(pakEntries(), before);
+      expect(steps, isEmpty);
     });
 
     test('ad26_fresh_install_does_nothing', () async {

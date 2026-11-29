@@ -10,6 +10,7 @@ import '../auth/create_account_screen.dart';
 import '../auth/login_screen.dart';
 import '../auth/wiping_screen.dart';
 import 'home_shell.dart';
+import 'modal_presenter.dart';
 import 'providers.dart';
 
 /// Cổng phiên (AD-23), đặt trong `CupertinoApp.builder`.
@@ -53,6 +54,10 @@ class SessionGateState extends ConsumerState<SessionGate>
 
   /// Loại cây đã dựng lần trước (`true` = cây phiên).
   bool _lastInSession = false;
+
+  /// Bộ trình bày modal của cây phiên hiện tại, gắn với [_navigator]; dựng
+  /// lại khi navigator gốc đổi (mỗi epoch).
+  ModalPresenter? _presenter;
 
   /// Tăng mỗi lần đổi cây (vào phiên qua tạo/đăng nhập, khóa).
   int get epoch => _controller.epoch;
@@ -180,6 +185,10 @@ class SessionGateState extends ConsumerState<SessionGate>
       _navigator = GlobalKey<NavigatorState>();
     }
     if (inSession) {
+      var presenter = _presenter;
+      if (presenter == null || presenter.navigatorKey != _navigator) {
+        presenter = _presenter = ModalPresenter(_navigator);
+      }
       // Khóa = gỡ cả scope này: mọi provider/State của phiên bị hủy.
       return KeyedSubtree(
         key: ValueKey<int>(epoch),
@@ -187,11 +196,13 @@ class SessionGateState extends ConsumerState<SessionGate>
           overrides: [
             sessionControllerProvider.overrideWithValue(_controller),
             vaultSessionProvider.overrideWithValue(session),
+            modalPresenterProvider.overrideWithValue(presenter),
           ],
           child: HomeShell(navigatorKey: _navigator),
         ),
       );
     }
+    _presenter = null;
     return KeyedSubtree(
       key: ValueKey<int>(epoch),
       child: Navigator(

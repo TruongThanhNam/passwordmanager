@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../cards/cards_screen.dart';
 import '../settings/settings_screen.dart';
 import 'content_column.dart';
 import 'icons/tab_icons.dart';
@@ -11,7 +12,7 @@ import 'theme/pak_spacing.dart';
 const double pakTabBarHeight = PakSpacing.toolbarHeight;
 
 /// Cây UI sau đăng nhập (AD-23, FR-45): navigator gốc của phiên (nơi
-/// `ModalPresenter` mở sheet/dialog ở epic sau) chứa `CupertinoTabScaffold`
+/// `ModalPresenter` mở mọi sheet/dialog) chứa `CupertinoTabScaffold`
 /// 3 tab, mỗi tab một `CupertinoTabView` (navigator riêng). Tab mặc định là
 /// Quản lý mật khẩu.
 ///
@@ -85,7 +86,7 @@ class _TabShell extends StatelessWidget {
       ),
       tabBuilder: (context, index) => CupertinoTabView(
         builder: (context) => switch (index) {
-          0 => _TabPage(title: l10n.tabCards),
+          0 => const CardsScreen(),
           1 => _TabPage(title: l10n.generatorTitle),
           _ => const SettingsScreen(),
         },
@@ -95,8 +96,8 @@ class _TabShell extends StatelessWidget {
 }
 
 /// Trang gốc tạm của một tab: chỉ nav-bar (UX-DR29), thân trống. Nội dung
-/// thật thêm ở các epic sau (danh sách card ở 3.1, generator ở Epic 4); tab Cài đặt
-/// đã là `SettingsScreen`.
+/// thật thêm ở Epic 4 (generator); tab card là `CardsScreen`, tab Cài đặt là
+/// `SettingsScreen`.
 class _TabPage extends StatelessWidget {
   const _TabPage({required this.title});
 

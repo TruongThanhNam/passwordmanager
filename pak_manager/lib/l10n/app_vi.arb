@@ -35,5 +35,17 @@
   "eraseTitle": "Xóa toàn bộ dữ liệu?",
   "eraseBody": "Mọi card, Recent và bản nháp sẽ bị xóa vĩnh viễn. Không thể khôi phục.",
   "eraseHold": "Giữ 3 giây để xóa",
-  "commonCancel": "Hủy"
+  "commonCancel": "Hủy",
+  "commonSave": "Lưu",
+  "emptyCards": "Chưa có card nào. Bấm + để lưu thông tin đăng nhập đầu tiên.",
+  "cardNewTitle": "Card mới",
+  "cardFieldTitle": "Tiêu đề",
+  "cardFieldUsername": "Tên đăng nhập",
+  "cardFieldPassword": "Mật khẩu",
+  "cardFieldNote": "Ghi chú",
+  "cardRequired": "Bắt buộc",
+  "cardSaveFailed": "Không lưu được card. Hãy thử lại.",
+  "discardTitle": "Bỏ thay đổi?",
+  "discardKeepEditing": "Tiếp tục sửa",
+  "discardDiscard": "Bỏ thay đổi"
 }

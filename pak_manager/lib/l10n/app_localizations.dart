@@ -313,6 +313,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel'**
   String get commonCancel;
+
+  /// common.save: right header button of the card form page-sheet (S9/S10); disabled until the required fields are filled.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get commonSave;
+
+  /// empty.cards (FR-20): empty-state text centred on S7 when the vault has no card.
+  ///
+  /// In en, this message translates to:
+  /// **'No cards yet. Tap + to save your first login.'**
+  String get emptyCards;
+
+  /// card.new.title: centred title of the S9 page-sheet; also the screen-reader label of the + button on S7.
+  ///
+  /// In en, this message translates to:
+  /// **'New Card'**
+  String get cardNewTitle;
+
+  /// card.field.title: label on the credential-card and above the S9/S10 field.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get cardFieldTitle;
+
+  /// card.field.username: label on the credential-card and above the S9/S10 field.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get cardFieldUsername;
+
+  /// card.field.password: label on the credential-card and above the S9/S10 field.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get cardFieldPassword;
+
+  /// card.field.note: label on the credential-card and above the S9/S10 field (optional field, no placeholder).
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get cardFieldNote;
+
+  /// card.required: placeholder of the three required S9/S10 fields (Title, Username, Password) while empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get cardRequired;
+
+  /// card.saveFailed: inline-message in S9/S10 when writing the card failed or the vault would be too large; the form keeps what was typed and Save can be tapped again.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the card. Please try again.'**
+  String get cardSaveFailed;
+
+  /// discard.title: S12 alert-dialog title (no body), shown on Cancel, swipe down or Android Back when the card form has changes.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get discardTitle;
+
+  /// discard.actions (left, bold): S12 button that closes the dialog and keeps the form.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Editing'**
+  String get discardKeepEditing;
+
+  /// discard.actions (right): S12 button that closes the card form without saving.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get discardDiscard;
 }
 
 class _AppLocalizationsDelegate

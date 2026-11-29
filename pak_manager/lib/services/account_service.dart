@@ -122,12 +122,21 @@ final class UnlockCorrupt extends UnlockResult {
   String toString() => 'UnlockCorrupt()';
 }
 
-/// KDF không chạy được (thiếu bộ nhớ Argon2, isolate lỗi, ném): lỗi của app
-/// chứ không phải của mật khẩu hay dữ liệu (FR-7, TC-6). Lần thử đã ghi trước
-/// KDF được hoàn lại (`LockoutGuard.revertAttempt`), thường là số lần thử còn
-/// lại không đổi (`login.retry`); nếu ghi hoàn lượt lỗi thì lần thử vẫn tính
-/// (fail closed). Người dùng bấm "Đăng nhập" lại ngay. Không bao giờ dẫn tới
-/// xóa.
+/// Lỗi của app chứ không phải của mật khẩu hay dữ liệu (`login.retry`).
+/// Người dùng bấm "Đăng nhập" lại ngay. Hai nhánh:
+///
+/// - KDF không chạy được (thiếu bộ nhớ Argon2, isolate lỗi, ném; FR-7,
+///   TC-6): lần thử đã ghi trước KDF được hoàn lại
+///   (`LockoutGuard.revertAttempt`), thường là số lần thử còn lại không đổi;
+///   nếu ghi hoàn lượt lỗi thì lần thử vẫn tính (fail closed). Nhánh này
+///   không bao giờ dẫn tới xóa.
+/// - Mật khẩu đúng ở lần thứ 10 mà ghi `failCount` 0 xuống `guard` lỗi cả
+///   hai lần (ghi lại một lần, `DW-2.3-2`): không mở phiên. RAM đã về 0 nên
+///   lần nhập kế ghi `failCount` 1 đè số 10 trên đĩa trước KDF. Lần ghi đó
+///   cũng lỗi thì vẫn là [UnlockRetry] (không phải [UnlockUnavailable] với
+///   lời khuyên khởi động lại app), cho tới khi một lần ghi trước KDF thành
+///   công. Nhánh này **có thể** dẫn tới xóa: tắt app khi đĩa còn số 10 thì
+///   lần mở sau thấy 10 và xóa vault (`DW-3.1-1`, rủi ro đã chấp nhận).
 final class UnlockRetry extends UnlockResult {
   const UnlockRetry();
 
@@ -148,6 +157,8 @@ final class UnlockLockedOut extends UnlockResult {
 
 /// Không ghi được lần thử xuống `guard` trước KDF (AD-8): lần thử bị hủy,
 /// không chạy KDF, số lần thử còn lại không đổi (`create.unavailable`).
+/// Ngoại lệ: khi đĩa có thể còn `failCount` 10 của lần nhập đúng trước đó
+/// thì là [UnlockRetry] (`DW-2.3-2`).
 final class UnlockUnavailable extends UnlockResult {
   const UnlockUnavailable();
 
@@ -189,11 +200,18 @@ class AccountService {
     required this._wipe,
     KekDeriver? deriveKek,
     this._nowMs,
+    int Function()? nowUtcMs,
+    this._dataFileCap = maxDataFileBytes,
+    Future<FileSystemEntityType> Function(String path)? entityType,
   }) : _sodium = sodium,
-       _deriveKek = deriveKek ?? kekDeriver(sodium);
+       _deriveKek = deriveKek ?? kekDeriver(sodium),
+       _nowUtcMs = nowUtcMs ?? _systemUtcMs,
+       _entityType = entityType ?? _lstat;
 
-  /// Trần kích thước `cards`/`recent` khi mở khóa (16 MiB); file lớn hơn là
-  /// [UnlockCorrupt], không đọc cả file vào RAM.
+  /// Trần kích thước `cards`/`recent` (16 MiB), cùng một số cho cả hai
+  /// chiều: mở khóa không đọc file lớn hơn ([UnlockCorrupt], không đọc cả
+  /// file vào RAM), và `VaultSession.upsertCard` không ghi file lớn hơn
+  /// (`DW-2.5-2`), nên file nào ghi được thì mở được.
   static const maxDataFileBytes = 16 * 1024 * 1024;
 
   final SodiumSumo _sodium;
@@ -208,10 +226,27 @@ class AccountService {
   /// Đồng hồ của hiệu chỉnh KDF; `null` = `Stopwatch` mặc định.
   final int Function()? _nowMs;
 
+  /// Giờ UTC epoch ms cho `createdAt` của card: mốc thời gian để sắp xếp,
+  /// không phải hạn (hạn đo bằng đồng hồ đơn điệu, AD-9).
+  final int Function() _nowUtcMs;
+
+  /// Trần đọc và ghi của `cards`/`recent` ([maxDataFileBytes]; test tiêm số
+  /// nhỏ).
+  final int _dataFileCap;
+
+  /// `FileSystemEntity.type` không theo symlink; test tiêm để mô phỏng
+  /// `stat` báo nhầm `notFound` (`DW-2.3-1`).
+  final Future<FileSystemEntityType> Function(String path) _entityType;
+
   bool _creating = false;
 
   /// Có một lần [unlock] đang chạy; gọi chồng thì trả [UnlockBusy].
   bool _unlocking = false;
+
+  /// Mật khẩu đúng ở lần thứ 10 nhưng ghi `failCount` 0 lỗi cả hai lần: đĩa
+  /// có thể còn số 10 dù RAM đã về 0 (`DW-2.3-2`). Hết khi một lần ghi
+  /// trước KDF thành công (đè số 10).
+  bool _staleExhaustedOnDisk = false;
 
   /// Số lần thử còn lại trước khi bị chặn (FR-4), đọc từ RAM của
   /// [LockoutGuard]. Nguồn số {N} của `login.attempts`.
@@ -232,6 +267,8 @@ class AccountService {
   ///   xóa gì, S5 gọi [wipe] để xóa nốt; không gọi `normalize`.
   /// - Không có `header` mà `vault/` còn entry hoặc `guard` sót → xóa im
   ///   lặng rồi [BootstrapNoAccount]; xóa lỗi → [BootstrapUnavailable].
+  ///   Riêng khi liệt kê `vault/` lại thấy `header` (lần kiểm đầu báo nhầm,
+  ///   `DW-2.3-1`) → [BootstrapUnavailable], không xóa gì.
   /// - Còn lại: chỉ ghi `guard` khi có `header` mà `guard` thiếu hoặc không
   ///   đọc được hay mốc chờ cần neo lại (AD-8).
   ///
@@ -239,10 +276,7 @@ class AccountService {
   Future<BootstrapResult> bootstrap() async {
     final bool hasAccount;
     try {
-      final type = await FileSystemEntity.type(
-        _paths.headerFile,
-        followLinks: false,
-      );
+      final type = await _entityType(_paths.headerFile);
       hasAccount = type != FileSystemEntityType.notFound;
     } on Object {
       return const BootstrapUnavailable();
@@ -276,7 +310,8 @@ class AccountService {
   /// **cuối cùng** (điểm commit).
   ///
   /// Lỗi ở bất kỳ bước nào → [CreateFailure], không để lại `header`. Có
-  /// `header` sẵn (tài khoản đã commit) thì từ chối, không xóa gì. Bản
+  /// `header` sẵn (tài khoản đã commit, theo `stat` hoặc theo danh sách
+  /// `vault/`) thì từ chối, không xóa gì. Bản
   /// `Uint8List` của mật khẩu luôn bị wipe; KEK luôn bị hủy; DEK bị hủy trừ
   /// khi đã chuyển cho [VaultSession].
   Future<CreateResult> create(String password) async {
@@ -345,7 +380,12 @@ class AccountService {
         return const CreateFailure();
       }
 
-      final session = VaultSession(dek: dek, cards: const [], recent: const []);
+      final session = VaultSession(
+        dek: dek,
+        cards: const [],
+        recent: const [],
+        cardStore: _cardStore(),
+      );
       dek = null; // Đã chuyển quyền sở hữu cho phiên.
       return CreateSuccess(session);
     } on Object {
@@ -374,13 +414,16 @@ class AccountService {
   /// → [UnlockCorrupt]. KDF lỗi (trả `null` hoặc ném) → hoàn lần thử đã ghi
   /// trước (`revertAttempt`) rồi [UnlockRetry], không bao giờ [UnlockCorrupt].
   /// `header` đọc tối đa `HeaderCodec.length + 1` byte, `cards`/`recent` tối
-  /// đa [maxDataFileBytes]; vượt trần là [UnlockCorrupt].
+  /// đa [maxDataFileBytes] (hoặc trần tiêm qua constructor); vượt trần là
+  /// [UnlockCorrupt].
   ///
   /// Lần sai thứ 10 (`kcv` lệch khi `failCount` đã là 10) → [UnlockWipeRequired];
   /// `unlock` không xóa gì. Mật khẩu đúng ở lần thứ 10 mà `recordSuccess`
-  /// ghi lỗi → [UnlockUnavailable] và không mở phiên (đĩa còn `failCount` 10,
-  /// lần mở sau xóa; không xóa dữ liệu của người vừa nhập đúng ngay lúc
-  /// này).
+  /// ghi lỗi → ghi lại đúng một lần; vẫn lỗi thì [UnlockRetry] và không mở
+  /// phiên (`DW-2.3-2`): RAM đã về 0, lần nhập kế ghi `failCount` 1 đè số 10
+  /// trên đĩa. Tới khi đè được, ghi trước KDF lỗi cũng là [UnlockRetry]
+  /// chứ không phải [UnlockUnavailable]: lời khuyên khởi động lại app sẽ dẫn
+  /// tới lần mở thấy 10 và xóa vault.
   ///
   /// Chỉ ghi `guard`, không ghi hay xóa file vault nào. Bản `Uint8List` của
   /// mật khẩu luôn bị wipe; KEK luôn bị hủy; DEK bị hủy trừ khi đã chuyển cho
@@ -434,8 +477,13 @@ class AccountService {
       }
       // Ghi trước KDF: tắt app giữa chừng thì lần thử vẫn tính (FR-5).
       if (!await _guard.recordAttempt()) {
-        return const UnlockUnavailable();
+        // Đĩa có thể còn số 10 của người vừa nhập đúng: không khuyên khởi
+        // động lại app (`DW-2.3-2`).
+        return _staleExhaustedOnDisk
+            ? const UnlockRetry()
+            : const UnlockUnavailable();
       }
+      _staleExhaustedOnDisk = false;
       try {
         kek = await _deriveKek(pw, header.salt, header.kdf);
       } on Object {
@@ -458,21 +506,22 @@ class AccountService {
       // Mật khẩu đúng: đặt lại bộ đếm trước mọi bước sau, kể cả khi dữ liệu
       // hỏng (AD-4).
       final wasLastAttempt = _guard.state.failCount >= maxAttempts;
-      final saved = await _guard.recordSuccess();
-      if (!saved && wasLastAttempt) {
-        // Đĩa còn `failCount` 10: không mở phiên, lần mở sau mới xóa.
-        return const UnlockUnavailable();
+      if (!await _guard.recordSuccess() && wasLastAttempt) {
+        // Đĩa còn `failCount` 10 thì lần mở sau xóa vault của người vừa nhập
+        // đúng: ghi lại một lần. Vẫn lỗi thì không mở phiên; RAM đã về 0 nên
+        // lần nhập kế ghi 1 đè số 10 trước KDF (`DW-2.3-2`).
+        if (!await _guard.recordSuccess()) {
+          _staleExhaustedOnDisk = true;
+          return const UnlockRetry();
+        }
       }
       dek = codec.unwrapDek(header, kek);
       if (dek == null) {
         return const UnlockCorrupt();
       }
       final files = VaultFileCodec(_sodium, _random);
-      final cardsBytes = await _readCapped(_paths.cardsFile, maxDataFileBytes);
-      final recentBytes = await _readCapped(
-        _paths.recentFile,
-        maxDataFileBytes,
-      );
+      final cardsBytes = await _readCapped(_paths.cardsFile, _dataFileCap);
+      final recentBytes = await _readCapped(_paths.recentFile, _dataFileCap);
       if (cardsBytes == null || recentBytes == null) {
         return const UnlockCorrupt();
       }
@@ -486,6 +535,7 @@ class AccountService {
         dek: dek,
         cards: cards.value,
         recent: recent.value,
+        cardStore: _cardStore(),
       );
       dek = null; // Đã chuyển quyền sở hữu cho phiên.
       return UnlockSuccess(session);
@@ -499,6 +549,16 @@ class AccountService {
       _disposeQuietly(dek);
     }
   }
+
+  /// Đường ghi `vault/cards` của một phiên (AD-7, `DW-2.5-2`).
+  CardStorePort _cardStore() => _VaultCardStore(
+    codec: VaultFileCodec(_sodium, _random),
+    random: _random,
+    writer: _writer,
+    path: _paths.cardsFile,
+    nowUtcMs: _nowUtcMs,
+    maxBytes: _dataFileCap,
+  );
 
   /// DEK 32 byte từ [RandomSource], chép vào `SecureKey`; bản tạm trên heap
   /// Dart bị ghi đè 0 ngay sau đó.
@@ -515,14 +575,16 @@ class AccountService {
   }
 
   /// Xóa `vault/` cũ nếu có (không theo symlink), tạo lại thư mục rỗng rồi
-  /// fsync `pak/`. Từ chối (`false`) khi đã có `header`. `pak/` do
-  /// `StorageBootstrap` tạo; ở đây không tạo thư mục cha.
+  /// fsync `pak/`. Từ chối (`false`) khi đã có `header`, theo `stat` hoặc
+  /// theo danh sách `vault/` (`stat` có thể báo nhầm `notFound`,
+  /// `DW-2.3-1`). `pak/` do `StorageBootstrap` tạo; ở đây không tạo thư mục
+  /// cha.
   Future<bool> _prepareVaultDir() async {
-    final headerType = await FileSystemEntity.type(
-      _paths.headerFile,
-      followLinks: false,
-    );
+    final headerType = await _entityType(_paths.headerFile);
     if (headerType != FileSystemEntityType.notFound) {
+      return false;
+    }
+    if (await vaultListsHeader(_paths, entityType: _entityType)) {
       return false;
     }
     final vault = _paths.vaultDir;
@@ -541,6 +603,57 @@ class AccountService {
     return true;
   }
 }
+
+/// [CardStorePort] của phiên: `VaultFileCodec.encodeCards` → kiểm trần →
+/// `AtomicFileWriter` vào `vault/cards`.
+final class _VaultCardStore implements CardStorePort {
+  _VaultCardStore({
+    required this._codec,
+    required this._random,
+    required this._writer,
+    required this._path,
+    required this._nowUtcMs,
+    required this._maxBytes,
+  });
+
+  final VaultFileCodec _codec;
+  final RandomSource _random;
+  final AtomicFileWriter _writer;
+  final String _path;
+  final int Function() _nowUtcMs;
+  final int _maxBytes;
+
+  @override
+  String newId() => uuidV4(_random);
+
+  @override
+  int nowUtcMs() => _nowUtcMs();
+
+  @override
+  Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek) async {
+    try {
+      final bytes = _codec.encodeCards(cards, dek);
+      if (bytes == null) {
+        return const CardWriteFailure();
+      }
+      // Trần ghi = trần đọc của lần mở khóa (`DW-2.5-2`).
+      if (bytes.length > _maxBytes) {
+        return const CardWriteTooLarge();
+      }
+      return switch (await _writer.write(_path, bytes)) {
+        AtomicWriteSuccess() => const CardWriteSuccess(),
+        AtomicWriteFailure() => const CardWriteFailure(),
+      };
+    } on Object {
+      return const CardWriteFailure();
+    }
+  }
+}
+
+int _systemUtcMs() => DateTime.now().toUtc().millisecondsSinceEpoch;
+
+Future<FileSystemEntityType> _lstat(String path) =>
+    FileSystemEntity.type(path, followLinks: false);
 
 Future<void> _deleteQuietly(String path) async {
   try {

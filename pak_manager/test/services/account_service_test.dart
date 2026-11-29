@@ -13,6 +13,7 @@ import 'package:pak_manager/core/format/vault_file_codec.dart';
 import 'package:pak_manager/core/guard/guard_state.dart';
 import 'package:pak_manager/core/io/atomic_file_writer.dart';
 import 'package:pak_manager/core/io/pak_paths.dart';
+import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:pak_manager/core/ports/file_sync_port.dart';
 import 'package:pak_manager/services/account_service.dart';
 import 'package:pak_manager/services/lockout_guard.dart';
@@ -155,6 +156,9 @@ void main() {
     Future<SecureKey?> Function(Uint8List, Uint8List, KdfParams)? derive,
     LockoutGuard? guard,
     SettingsStore? settings,
+    int Function()? nowUtcMs,
+    int dataFileCap = AccountService.maxDataFileBytes,
+    Future<FileSystemEntityType> Function(String path)? entityType,
   }) {
     final lockout =
         guard ??
@@ -187,8 +191,18 @@ void main() {
           },
       // Mỗi lần KDF "mất" 1000 ms: hiệu chỉnh nhận ngay lần đầu.
       nowMs: kdfClock(),
+      nowUtcMs: nowUtcMs,
+      dataFileCap: dataFileCap,
+      entityType: entityType,
     );
   }
+
+  /// `stat` báo nhầm `notFound` cho `vault/header` dù file còn sống
+  /// (`DW-2.3-1`); đường dẫn khác dùng `stat` thật.
+  Future<FileSystemEntityType> blindToHeader(String path) async =>
+      path == paths.headerFile
+      ? FileSystemEntityType.notFound
+      : FileSystemEntity.type(path, followLinks: false);
 
   group('bootstrap', () {
     test('fr01_ad07_no_header_means_no_account', () async {
@@ -330,6 +344,55 @@ void main() {
       expect(diskState(), GuardState.initial);
       expect(s.attemptsLeft, 10);
       expect(await s.lockoutRemaining(), Duration.zero);
+    });
+
+    test('ad26_ad07_header_listed_but_stat_missing_deletes_nothing', () async {
+      final sync = RecordingFileSync();
+      final s = service(
+        writer: AtomicFileWriter(sync),
+        fileSync: sync,
+        entityType: blindToHeader,
+      );
+      Directory(paths.vaultDir).createSync();
+      File(paths.headerFile).writeAsBytesSync([1, 2, 3]);
+      File(paths.cardsFile).writeAsBytesSync([4]);
+      writeGuard(2);
+      final guardBefore = guardBytes();
+
+      // Lần kiểm thứ hai (liệt kê `vault/`) thấy `header`: không dọn im lặng.
+      expect(await s.bootstrap(), isA<BootstrapUnavailable>());
+
+      expect(vaultNames(), ['cards', 'header']);
+      expect(guardBytes(), guardBefore);
+      expect(wipeSteps, isEmpty);
+      expect(sync.calls, isEmpty);
+
+      // `create()` cũng không dọn `vault/` khi danh sách còn `header`.
+      expect(await s.create(_password), isA<CreateFailure>());
+      expect(vaultNames(), ['cards', 'header']);
+      expect(File(paths.headerFile).readAsBytesSync(), [1, 2, 3]);
+    });
+
+    test('ad26_ad07_create_with_vault_stat_missing_deletes_nothing', () async {
+      // `stat` báo nhầm `notFound` cho cả `vault/` lẫn `header`: lần kiểm
+      // thứ hai vẫn liệt kê `vault/` nên `create()` không dọn (`DW-2.3-1`).
+      final sync = RecordingFileSync();
+      final s = service(
+        writer: AtomicFileWriter(sync),
+        fileSync: sync,
+        entityType: (path) async =>
+            path == paths.headerFile || path == paths.vaultDir
+            ? FileSystemEntityType.notFound
+            : FileSystemEntity.type(path, followLinks: false),
+      );
+      Directory(paths.vaultDir).createSync();
+      File(paths.headerFile).writeAsBytesSync([1, 2, 3]);
+      File(paths.cardsFile).writeAsBytesSync([4]);
+
+      expect(await s.create(_password), isA<CreateFailure>());
+
+      expect(vaultNames(), ['cards', 'header']);
+      expect(File(paths.headerFile).readAsBytesSync(), [1, 2, 3]);
     });
 
     test('ad26_cleanup_failure_is_bootstrap_unavailable', () async {
@@ -578,6 +641,221 @@ void main() {
     });
   });
 
+  group('cards (story 3.1)', () {
+    /// Tài khoản mới qua `create`, với đồng hồ UTC và trần tiêm.
+    Future<(AccountService, VaultSession)> createAccount({
+      int Function()? nowUtcMs,
+      int dataFileCap = AccountService.maxDataFileBytes,
+      AtomicFileWriter? writer,
+    }) async {
+      final sync = RecordingFileSync();
+      final s = service(
+        writer: writer ?? AtomicFileWriter(sync),
+        fileSync: sync,
+        nowUtcMs: nowUtcMs,
+        dataFileCap: dataFileCap,
+      );
+      final created = await s.create(_password);
+      return (s, (created as CreateSuccess).session);
+    }
+
+    Future<SessionResult<CardSaveResult>> saveCard(
+      VaultSession session, {
+      required String id,
+      String title = 'Hộp thư giả',
+      String note = 'ghi chú giả',
+    }) => session.upsertCard(
+      id: id,
+      title: title,
+      username: 'alice@example.com',
+      password: 'Fake-Pass-0001!',
+      note: note,
+    );
+
+    /// Bytes `cards` mã hóa của [cards] (nonce từ RandomSource giả).
+    int encodedLength(List<VaultCard> cards) {
+      final dek = sodium.secureCopy(fixtureDek());
+      try {
+        return VaultFileCodec(
+          sodium,
+          CountingRandom(),
+        ).encodeCards(cards, dek)!.length;
+      } finally {
+        dek.dispose();
+      }
+    }
+
+    test('fr21_ad07_saved_card_reopens_after_unlock', () async {
+      var now = 1762300800000;
+      final (_, session) = await createAccount(nowUtcMs: () => now);
+      final firstId = session.newCardId()!;
+      expect(
+        firstId,
+        matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab]')),
+      );
+      expect(
+        (await saveCard(session, id: firstId) as SessionOk).value,
+        isA<CardSaved>(),
+      );
+      now += 1000;
+      final secondId = session.newCardId()!;
+      expect(secondId, isNot(firstId));
+      expect(
+        (await saveCard(
+          session,
+          id: secondId,
+          title: 'Ngân hàng giả',
+        ) as SessionOk).value,
+        isA<CardSaved>(),
+      );
+      final inRam = (session.readCards() as SessionOk<List<VaultCard>>).value;
+      session.lock();
+
+      // Ghi được thì mở được: `unlock` thật đọc lại đúng thứ tự.
+      final reopened = service(
+        writer: AtomicFileWriter(RecordingFileSync()),
+        fileSync: RecordingFileSync(),
+      );
+      await reopened.bootstrap();
+      final result = await reopened.unlock(_password);
+      final again = (result as UnlockSuccess).session;
+      final cards = (again.readCards() as SessionOk<List<VaultCard>>).value;
+      expect(cards, inRam);
+      expect(cards.map((c) => c.id), [secondId, firstId]);
+      expect(cards.map((c) => c.createdAt), [1762300801000, 1762300800000]);
+      expect(cards.last.note, 'ghi chú giả');
+      again.lock();
+    });
+
+    test('fr21_ad07_card_saved_from_unlocked_session_reopens', () async {
+      var now = 1000;
+      final (s, created) = await createAccount(nowUtcMs: () => now);
+      final firstId = created.newCardId()!;
+      expect(
+        (await saveCard(created, id: firstId) as SessionOk).value,
+        isA<CardSaved>(),
+      );
+      created.lock();
+
+      // Phiên từ `unlock` cũng ghi được card (có `CardStorePort`).
+      final unlocked = (await s.unlock(_password) as UnlockSuccess).session;
+      final secondId = unlocked.newCardId();
+      expect(secondId, isNotNull);
+      now = 2000;
+      expect(
+        (await saveCard(
+          unlocked,
+          id: secondId!,
+          title: 'Thứ hai',
+        ) as SessionOk).value,
+        isA<CardSaved>(),
+      );
+      unlocked.lock();
+
+      final again = (await s.unlock(_password) as UnlockSuccess).session;
+      final cards = (again.readCards() as SessionOk<List<VaultCard>>).value;
+      expect(cards.map((c) => c.id), [secondId, firstId]);
+      expect(cards.map((c) => c.title), ['Thứ hai', 'Hộp thư giả']);
+      again.lock();
+    });
+
+    test('fr18_ad07_edit_same_id_keeps_created_at_on_disk', () async {
+      var now = 1000;
+      final (s, session) = await createAccount(nowUtcMs: () => now);
+      final id = session.newCardId()!;
+      await saveCard(session, id: id);
+      now = 9000;
+      await saveCard(session, id: id, title: 'Tên mới');
+      session.lock();
+
+      final result = await s.unlock(_password);
+      final again = (result as UnlockSuccess).session;
+      final cards = (again.readCards() as SessionOk<List<VaultCard>>).value;
+      expect(cards, hasLength(1));
+      expect(cards.single.title, 'Tên mới');
+      expect(cards.single.createdAt, 1000);
+      again.lock();
+    });
+
+    test('ad07_card_write_failure_keeps_file_and_ram', () async {
+      var failCards = false;
+      final writer = AtomicFileWriter(
+        RecordingFileSync(),
+        onStep: (step) {
+          if (failCards && step == AtomicWriteStep.writeTmp) {
+            throw SimulatedCrash();
+          }
+        },
+      );
+      final (_, session) = await createAccount(writer: writer);
+      final before = File(paths.cardsFile).readAsBytesSync();
+      failCards = true;
+      final id = session.newCardId()!;
+
+      final result = await saveCard(session, id: id);
+
+      expect((result as SessionOk).value, isA<CardSaveFailed>());
+      expect(File(paths.cardsFile).readAsBytesSync(), before);
+      expect((session.readCards() as SessionOk).value, isEmpty);
+      expect(vaultNames(), ['cards', 'header', 'recent']);
+
+      // Ghi lại sau lỗi: cùng id, không trùng.
+      failCards = false;
+      expect(
+        (await saveCard(session, id: id) as SessionOk).value,
+        isA<CardSaved>(),
+      );
+      expect((session.readCards() as SessionOk).value, hasLength(1));
+      session.lock();
+    });
+
+    test('ad07_cards_exactly_at_cap_write_then_unlock', () async {
+      const now = 1762300800000;
+      // Trần tiêm = đúng kích thước file `cards` có một card.
+      final (_, probe) = await createAccount(nowUtcMs: () => now);
+      final id = probe.newCardId()!;
+      probe.lock();
+      final card = VaultCard(
+        id: id,
+        title: 'Hộp thư giả',
+        username: 'alice@example.com',
+        password: 'Fake-Pass-0001!',
+        note: 'ghi chú giả',
+        createdAt: now,
+      );
+      final cap = encodedLength([card]);
+      Directory(paths.vaultDir).deleteSync(recursive: true);
+
+      final (s, session) = await createAccount(
+        nowUtcMs: () => now,
+        dataFileCap: cap,
+      );
+      expect(
+        (await saveCard(session, id: id) as SessionOk).value,
+        isA<CardSaved>(),
+      );
+      expect(File(paths.cardsFile).lengthSync(), cap);
+      final atCap = File(paths.cardsFile).readAsBytesSync();
+
+      // Card thứ hai làm file vượt trần: không ghi, RAM giữ nguyên.
+      final over = await saveCard(
+        session,
+        id: session.newCardId()!,
+        title: 'Thứ hai',
+      );
+      expect((over as SessionOk).value, isA<CardSaveTooLarge>());
+      expect(File(paths.cardsFile).readAsBytesSync(), atCap);
+      expect((session.readCards() as SessionOk).value, [card]);
+      session.lock();
+
+      // Ghi được thì mở được, kể cả ở đúng trần.
+      final result = await s.unlock(_password);
+      final again = (result as UnlockSuccess).session;
+      expect((again.readCards() as SessionOk).value, [card]);
+      again.lock();
+    });
+  });
+
   group('unlock', () {
     const fixturePw = 'fixture-only correct horse 42';
     const wrongPw = 'fixture-only wrong horse 42!';
@@ -701,7 +979,10 @@ void main() {
 
       expect(result, isA<UnlockSuccess>());
       final session = (result as UnlockSuccess).session;
-      expect((session.readCards() as SessionOk).value, fixtureCards);
+      expect(
+        (session.readCards() as SessionOk).value,
+        fixtureCards.reversed.toList(),
+      );
       expect((session.readRecent() as SessionOk).value, fixtureRecent);
       expect(derives, 1);
       expectKeksDisposed();
@@ -932,44 +1213,129 @@ void main() {
       (result as UnlockSuccess).session.lock();
     });
 
-    test('fr04_ad08_tenth_correct_with_failed_reset_is_unavailable', () async {
-      installVault();
-      writeGuard(9);
-      // Lần ghi thứ nhất (trước KDF, `failCount` 10) xong, lần thứ hai
-      // (`recordSuccess`) lỗi.
-      var guardWrites = 0;
+    /// `LockoutGuard` mà lần ghi `guard` thứ n (đếm từ khi [writes] về 0)
+    /// lỗi khi n thuộc [failing].
+    ({LockoutGuard guard, List<int> writes}) flakyGuard(Set<int> failing) {
+      final writes = <int>[0];
       final guard = LockoutGuard(
         sodium: sodium,
         writer: AtomicFileWriter(
           RecordingFileSync(),
           onStep: (step) {
-            if (step == AtomicWriteStep.createTmp) {
-              guardWrites++;
-              if (guardWrites == 2) {
-                throw SimulatedCrash();
-              }
+            if (step == AtomicWriteStep.createTmp &&
+                failing.contains(++writes[0])) {
+              throw SimulatedCrash();
             }
           },
         ),
         path: paths.guardFile,
         clock: clock,
       );
-      final s = realService(guard: guard);
+      return (guard: guard, writes: writes);
+    }
+
+    test('fr04_ad08_tenth_correct_with_failed_reset_is_retry', () async {
+      installVault();
+      writeGuard(9);
+      // Lần ghi 1 (trước KDF, `failCount` 10) xong; lần 2 (`recordSuccess`)
+      // và lần ghi lại (3) đều lỗi.
+      final flaky = flakyGuard({2, 3});
+      final s = realService(guard: flaky.guard);
       await s.bootstrap();
       clock.advance(waitDuration);
-      guardWrites = 0;
+      flaky.writes[0] = 0;
       final before = snapshot();
 
-      // Không mở phiên: người vừa nhập đúng không bị xóa dữ liệu ngay.
-      expect(await s.unlock(fixturePw), isA<UnlockUnavailable>());
+      // Không mở phiên, nhưng là "thử lại" chứ không phải "khởi động lại app".
+      expect(await s.unlock(fixturePw), isA<UnlockRetry>());
 
-      expect(guardWrites, 2);
+      expect(flaky.writes[0], 3);
       expectKeksDisposed();
       expect(snapshot(), before);
-      // Đĩa còn 10: lần mở sau xóa nốt; RAM đã về 0 như cũ.
+      expect(wipeSteps, isEmpty);
       expect(diskFailCount(), 10);
       expect(s.attemptsLeft, 10);
+      // Rủi ro còn lại đã chấp nhận (`DW-3.1-1`): tắt app ngay lúc này khi
+      // đĩa vẫn lỗi thì lần mở sau còn thấy 10.
       expect(await realService().bootstrap(), isA<BootstrapWiping>());
+    });
+
+    test(
+      'fr04_ad08_retry_after_failed_reset_overwrites_ten_with_one',
+      () async {
+        installVault();
+        writeGuard(9);
+        final flaky = flakyGuard({2, 3});
+        int? failCountAtKdf;
+        final s = realService(
+          guard: flaky.guard,
+          onDerive: () => failCountAtKdf = diskFailCount(),
+        );
+        await s.bootstrap();
+        clock.advance(waitDuration);
+        flaky.writes[0] = 0;
+        expect(await s.unlock(fixturePw), isA<UnlockRetry>());
+        expect(diskFailCount(), 10);
+
+        // Lần nhập kế: ghi trước KDF đè 10 bằng 1 (RAM đã về 0), rồi về 0.
+        final result = await s.unlock(fixturePw);
+
+        expect(result, isA<UnlockSuccess>());
+        expect(failCountAtKdf, 1);
+        expect(diskFailCount(), 0);
+        expect(s.attemptsLeft, 10);
+        expect(wipeSteps, isEmpty);
+        (result as UnlockSuccess).session.lock();
+      },
+    );
+
+    test(
+      'fr04_ad08_failed_overwrite_after_reset_retry_is_retry_not_unavailable',
+      () async {
+        installVault();
+        writeGuard(9);
+        // 1 (trước KDF, 10) xong; 2, 3 (đặt về 0) lỗi; 4 (lần nhập kế, ghi
+        // 1 đè 10) lỗi; 5 (lần nhập sau nữa) xong.
+        final flaky = flakyGuard({2, 3, 4});
+        final s = realService(guard: flaky.guard);
+        await s.bootstrap();
+        clock.advance(waitDuration);
+        flaky.writes[0] = 0;
+        expect(await s.unlock(fixturePw), isA<UnlockRetry>());
+
+        // Đĩa còn 10: không được trả `UnlockUnavailable` (lời khuyên khởi
+        // động lại app dẫn tới xóa vault).
+        expect(await s.unlock(fixturePw), isA<UnlockRetry>());
+        expect(flaky.writes[0], 4);
+        expect(derives, 1);
+        expect(diskFailCount(), 10);
+        expect(wipeSteps, isEmpty);
+
+        // Ghi đè được thì mở bình thường và thoát trạng thái này.
+        final result = await s.unlock(fixturePw);
+        expect(result, isA<UnlockSuccess>());
+        expect(diskFailCount(), 0);
+        (result as UnlockSuccess).session.lock();
+      },
+    );
+
+    test('fr04_ad08_tenth_correct_reset_rewrite_succeeds_unlocks', () async {
+      installVault();
+      writeGuard(9);
+      // Chỉ lần `recordSuccess` đầu lỗi; lần ghi lại thành công.
+      final flaky = flakyGuard({2});
+      final s = realService(guard: flaky.guard);
+      await s.bootstrap();
+      clock.advance(waitDuration);
+      flaky.writes[0] = 0;
+
+      final result = await s.unlock(fixturePw);
+
+      expect(result, isA<UnlockSuccess>());
+      expect(flaky.writes[0], 3);
+      expect(diskFailCount(), 0);
+      expect(await realService().bootstrap(), isA<BootstrapHasAccount>());
+      (result as UnlockSuccess).session.lock();
     });
 
     test(
@@ -1122,7 +1488,10 @@ void main() {
       expect(result, isA<UnlockSuccess>());
       expect(guardWrites, 2);
       final session = (result as UnlockSuccess).session;
-      expect((session.readCards() as SessionOk).value, fixtureCards);
+      expect(
+        (session.readCards() as SessionOk).value,
+        fixtureCards.reversed.toList(),
+      );
       expect(s.attemptsLeft, 10);
       // Đĩa còn số đã tăng trước KDF (DW-2.1-3).
       expect(diskFailCount(), 4);

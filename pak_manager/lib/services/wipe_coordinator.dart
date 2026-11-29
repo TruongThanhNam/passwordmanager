@@ -98,9 +98,14 @@ final class WipeCoordinator {
     this._invalidateSession,
     this._clearClipboard,
     this._onStep,
+    this._entityType,
   });
 
   final PakPaths _paths;
+
+  /// `stat` không theo symlink cho [vaultListsHeader]; `null` = `stat` thật.
+  /// Test tiêm để mô phỏng `stat` báo nhầm `notFound` (`DW-2.3-1`).
+  final Future<FileSystemEntityType> Function(String path)? _entityType;
   final LockoutGuard _guard;
   final SettingsStore _settings;
   final FileSyncPort _fileSync;
@@ -126,10 +131,14 @@ final class WipeCoordinator {
   /// Nạp `guard` vào RAM trước (chỉ đọc), rồi:
   ///
   /// 1. `wiping` hoặc `failCount` ≥ 10 → [WipeResume.pending] (chưa xóa).
-  /// 2. Không có tài khoản ([hasAccount] `false`) mà `vault/` còn entry hoặc
-  ///    `guard` khác `GuardState.initial` → [run] ngay, im lặng:
-  ///    [WipeResume.cleaned] hoặc [WipeResume.failed].
-  /// 3. Còn lại → [WipeResume.notNeeded].
+  /// 2. Không có tài khoản ([hasAccount] `false`) mà liệt kê `vault/` vẫn
+  ///    thấy mục `header` → [WipeResume.failed], không dọn gì: lần kiểm
+  ///    `stat` của người gọi có thể đã báo nhầm `notFound` khi file còn sống
+  ///    (Dart đổi mọi lỗi `stat` thành `notFound`, `DW-2.3-1`).
+  /// 3. Không có tài khoản mà `vault/` còn entry hoặc `guard` khác
+  ///    `GuardState.initial` → [run] ngay, im lặng: [WipeResume.cleaned]
+  ///    hoặc [WipeResume.failed].
+  /// 4. Còn lại → [WipeResume.notNeeded].
   ///
   /// Đọc đĩa lỗi (nạp `guard` hay liệt kê `vault/` ném) thì trả
   /// [WipeResume.failed], không dọn gì (fail closed). Không ném.
@@ -142,6 +151,10 @@ final class WipeCoordinator {
       }
       if (hasAccount) {
         return WipeResume.notNeeded;
+      }
+      // Lần kiểm thứ hai trước khi dọn im lặng (`DW-2.3-1`).
+      if (await vaultListsHeader(_paths, entityType: _entityType)) {
+        return WipeResume.failed;
       }
       if (state.isInitial && !await _vaultHasLeftovers()) {
         return WipeResume.notNeeded;
@@ -251,6 +264,47 @@ final class WipeCoordinator {
       await _fileSync.fsyncDirectory(_paths.pakDir);
     }
   }
+}
+
+/// `true` khi danh sách của `vault/` (không theo symlink) có mục tên
+/// `header`, dù là file, liên kết hay thư mục. Lần kiểm thứ hai trước mọi
+/// đường dọn `vault/` khi `stat` báo không có `header` (`DW-2.3-1`): liệt kê
+/// thư mục không đi qua `stat` của chính `header`.
+///
+/// Chỉ bỏ qua liệt kê khi `vault/` chắc chắn là file hoặc liên kết. `stat`
+/// báo thư mục hay `notFound` (Dart đổi mọi lỗi `stat` thành `notFound`) thì
+/// vẫn liệt kê: chỉ `PathNotFoundException` mới là "không có"; mọi lỗi khác
+/// ném (người gọi coi là lỗi, không dọn).
+///
+/// [entityType] thay `stat` của `vault/` (test mô phỏng `stat` báo nhầm);
+/// `null` = `FileSystemEntity.type` không theo symlink.
+Future<bool> vaultListsHeader(
+  PakPaths paths, {
+  Future<FileSystemEntityType> Function(String path)? entityType,
+}) async {
+  final stat =
+      entityType ??
+      (String path) => FileSystemEntity.type(path, followLinks: false);
+  switch (await stat(paths.vaultDir)) {
+    case FileSystemEntityType.file || FileSystemEntityType.link:
+      return false;
+    default:
+      // Tên lấy từ `PakPaths` để lần kiểm này đi theo mọi lần đổi tên file.
+      final headerName = _baseName(paths.headerFile);
+      try {
+        return await Directory(paths.vaultDir)
+            .list(followLinks: false)
+            .any((entry) => _baseName(entry.path) == headerName);
+      } on PathNotFoundException {
+        return false;
+      }
+  }
+}
+
+String _baseName(String path) {
+  final normalized = path.replaceAll(r'\', '/');
+  final cut = normalized.lastIndexOf('/');
+  return cut < 0 ? normalized : normalized.substring(cut + 1);
 }
 
 /// Xóa [path] dù là file, liên kết hay thư mục (đệ quy), không theo liên

@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/model/recent_entry.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:pak_manager/services/vault_session.dart';
+import 'package:sodium/sodium_sumo.dart';
 
+import '../support/account_fakes.dart';
 import '../support/port_fakes.dart';
 
 void main() {
@@ -161,4 +163,258 @@ void main() {
     session.lock();
     await session.idle();
   });
+
+  group('upsertCard (story 3.1)', () {
+    const older = VaultCard(
+      id: '11111111-1111-4111-8111-111111111111',
+      title: 'Cũ',
+      username: 'u-old',
+      password: 'Fake-Old-0001',
+      note: '',
+      createdAt: 100,
+    );
+
+    VaultSession storeSession(
+      FakeCardStore store, {
+      List<VaultCard> cards = const [older],
+      FakeSecureKey? dek,
+    }) => VaultSession(
+      dek: dek ?? FakeSecureKey(),
+      cards: cards,
+      recent: const [],
+      cardStore: store,
+    );
+
+    Future<SessionResult<CardSaveResult>> save(
+      VaultSession session,
+      String id, {
+      String title = 'Mới',
+    }) => session.upsertCard(
+      id: id,
+      title: title,
+      username: 'u-new',
+      password: 'Fake-New-0001',
+      note: 'ghi chú giả',
+    );
+
+    List<VaultCard> cardsOf(VaultSession session) =>
+        (session.readCards() as SessionOk<List<VaultCard>>).value;
+
+    test('fr18_cards_sorted_by_created_at_desc_then_id', () {
+      VaultCard at(String id, int createdAt) => VaultCard(
+        id: id,
+        title: 't',
+        username: 'u',
+        password: 'p',
+        note: '',
+        createdAt: createdAt,
+      );
+      final a = at('aaaaaaaa-0000-4000-8000-000000000000', 5);
+      final b = at('bbbbbbbb-0000-4000-8000-000000000000', 5);
+      final c = at('cccccccc-0000-4000-8000-000000000000', 9);
+      final d = at('dddddddd-0000-4000-8000-000000000000', 1);
+      final session = VaultSession(
+        dek: FakeSecureKey(),
+        cards: [d, b, a, c],
+        recent: const [],
+      );
+
+      expect(cardsOf(session), [c, a, b, d]);
+      session.lock();
+    });
+
+    test('fr21_ad07_new_card_written_once_then_first_in_ram', () async {
+      final store = FakeCardStore(now: 500);
+      final dek = FakeSecureKey();
+      final session = storeSession(store, dek: dek);
+      var changes = 0;
+      final sub = session.cardsChanged.listen((_) => changes++);
+      final id = session.newCardId()!;
+
+      final result = await save(session, id);
+
+      final saved = ((result as SessionOk).value as CardSaved).card;
+      expect(saved.id, id);
+      expect(saved.createdAt, 500);
+      expect(saved.note, 'ghi chú giả');
+      expect(store.writes, hasLength(1));
+      expect(store.writes.single, [saved, older]);
+      expect(cardsOf(session), [saved, older]);
+      expect(changes, 1);
+      // Kết quả không lộ nội dung card (AD-22).
+      expect(result.toString(), isNot(contains('Fake-New')));
+      expect(
+        CardSaved(saved).toString(),
+        allOf(isNot(contains('Fake-New')), isNot(contains('ghi chú'))),
+      );
+      await sub.cancel();
+      session.lock();
+    });
+
+    test('fr18_upsert_same_id_keeps_created_at_and_position', () async {
+      final store = FakeCardStore(now: 900);
+      final session = storeSession(store);
+      final id = session.newCardId()!;
+      await save(session, id);
+      store.now = 5000;
+
+      final result = await save(session, older.id, title: 'Đổi tên');
+
+      final updated = ((result as SessionOk).value as CardSaved).card;
+      expect(updated.createdAt, older.createdAt);
+      expect(updated.title, 'Đổi tên');
+      expect(cardsOf(session).map((c) => c.id), [id, older.id]);
+      expect(cardsOf(session), hasLength(2));
+      session.lock();
+    });
+
+    test('fr21_retry_with_same_id_never_duplicates', () async {
+      final store = FakeCardStore()..result = const CardWriteFailure();
+      final session = storeSession(store);
+      final id = session.newCardId()!;
+
+      expect(
+        (await save(session, id) as SessionOk).value,
+        isA<CardSaveFailed>(),
+      );
+      store.result = const CardWriteSuccess();
+      expect((await save(session, id) as SessionOk).value, isA<CardSaved>());
+      expect((await save(session, id) as SessionOk).value, isA<CardSaved>());
+
+      expect(cardsOf(session).where((c) => c.id == id), hasLength(1));
+      expect(store.writes.last.where((c) => c.id == id), hasLength(1));
+      session.lock();
+    });
+
+    for (final (name, write, expected) in [
+      ('failure', const CardWriteFailure(), isA<CardSaveFailed>()),
+      ('too_large', const CardWriteTooLarge(), isA<CardSaveTooLarge>()),
+    ]) {
+      test('ad07_write_${name}_keeps_ram_cards_and_emits_nothing', () async {
+        final store = FakeCardStore()..result = write;
+        final session = storeSession(store);
+        var changes = 0;
+        final sub = session.cardsChanged.listen((_) => changes++);
+
+        final result = await save(session, session.newCardId()!);
+
+        expect((result as SessionOk).value, expected);
+        expect(store.writes, hasLength(1));
+        expect(cardsOf(session), [older]);
+        expect(changes, 0);
+        await sub.cancel();
+        session.lock();
+      });
+    }
+
+    test('ad03_store_throwing_is_save_failed_not_a_throw', () async {
+      final session = VaultSession(
+        dek: FakeSecureKey(),
+        cards: const [older],
+        recent: const [],
+        cardStore: _ThrowingStore(),
+      );
+
+      final result = await save(
+        session,
+        '22222222-2222-4222-8222-222222222222',
+      );
+
+      expect((result as SessionOk).value, isA<CardSaveFailed>());
+      expect(cardsOf(session), [older]);
+      session.lock();
+    });
+
+    test('ad03_upsert_after_lock_is_locked_without_io', () async {
+      final store = FakeCardStore();
+      final session = storeSession(store);
+      final id = session.newCardId()!;
+      session.lock();
+
+      expect(await save(session, id), isA<SessionLocked<CardSaveResult>>());
+      expect(store.writes, isEmpty);
+      expect(session.newCardId(), isNull);
+    });
+
+    test('ad03_ad09_queued_upsert_is_locked_when_lock_runs_first', () async {
+      final store = FakeCardStore();
+      final session = storeSession(store);
+      final gate = Completer<void>();
+      final running = session.run((_) => gate.future);
+      final queued = save(session, session.newCardId()!);
+      await pumpEventQueue();
+
+      session.lock();
+      gate.complete();
+
+      expect(await queued, isA<SessionLocked<CardSaveResult>>());
+      await running;
+      expect(store.writes, isEmpty);
+    });
+
+    test('ad03_lock_during_write_leaves_ram_empty_and_closes_stream', () async {
+      final store = FakeCardStore()..hold = Completer<void>();
+      final session = storeSession(store);
+      var changes = 0;
+      var closed = false;
+      session.cardsChanged.listen(
+        (_) => changes++,
+        onDone: () => closed = true,
+      );
+      final pending = save(session, session.newCardId()!);
+      await pumpEventQueue();
+      expect(store.writes, hasLength(1));
+
+      session.lock();
+      await pumpEventQueue();
+      expect(closed, isTrue);
+      store.hold!.complete();
+
+      // File đã commit nhưng phiên đã bỏ dữ liệu giải mã.
+      expect((await pending as SessionOk).value, isA<CardSaved>());
+      expect(session.readCards(), isA<SessionLocked<List<VaultCard>>>());
+      expect(changes, 0);
+    });
+
+    test('ad03_session_without_store_cannot_write_cards', () async {
+      final session = sessionWith();
+
+      expect(session.newCardId(), isNull);
+      final result = await save(
+        session,
+        '22222222-2222-4222-8222-222222222222',
+      );
+      expect((result as SessionOk).value, isA<CardSaveFailed>());
+      expect(cardsOf(session), [card]);
+      session.lock();
+    });
+
+    test('ad03_upsert_waits_for_running_op_in_queue', () async {
+      final store = FakeCardStore();
+      final session = storeSession(store);
+      final gate = Completer<void>();
+      unawaited(session.run((_) => gate.future));
+      final pending = save(session, session.newCardId()!);
+      await pumpEventQueue();
+      expect(store.writes, isEmpty);
+
+      gate.complete();
+      expect((await pending as SessionOk).value, isA<CardSaved>());
+      expect(store.writes, hasLength(1));
+      session.lock();
+    });
+  });
+}
+
+/// `CardStorePort` mà `write` ném.
+final class _ThrowingStore implements CardStorePort {
+  @override
+  String newId() => '22222222-2222-4222-8222-222222222222';
+
+  @override
+  int nowUtcMs() => 1;
+
+  @override
+  Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek) =>
+      throw StateError('ghi giả lỗi');
 }

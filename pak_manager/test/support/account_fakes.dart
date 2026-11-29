@@ -8,6 +8,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/model/settings.dart';
+import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:pak_manager/core/policy/password_policy.dart';
 import 'package:pak_manager/core/policy/strength_estimator.dart';
 import 'package:pak_manager/features/shared/pak_app.dart';
@@ -17,16 +18,62 @@ import 'package:pak_manager/services/account_service.dart';
 import 'package:pak_manager/services/session_controller.dart';
 import 'package:pak_manager/services/settings_store.dart';
 import 'package:pak_manager/services/vault_session.dart';
+import 'package:sodium/sodium_sumo.dart';
 
 import '../core/policy/policy_test_support.dart';
 import 'port_fakes.dart';
 
-/// Phiên giả có DEK giả.
-VaultSession fakeSession([FakeSecureKey? dek]) => VaultSession(
+/// Phiên giả có DEK giả; [cardStore] `null` = phiên không ghi được card.
+VaultSession fakeSession([
+  FakeSecureKey? dek,
+  FakeCardStore? cardStore,
+  List<VaultCard> cards = const [],
+]) => VaultSession(
   dek: dek ?? FakeSecureKey(),
-  cards: const [],
+  cards: cards,
   recent: const [],
+  cardStore: cardStore,
 );
+
+/// `CardStorePort` giả: id UUIDv4 tất định, đồng hồ UTC đặt tay, ghi lại
+/// từng lần `write`. Kết quả ghi lấy từ [result]; [hold] khác `null` thì
+/// `write` treo tới khi test hoàn tất nó.
+final class FakeCardStore implements CardStorePort {
+  FakeCardStore({this.now = 1762300800000});
+
+  /// Giờ UTC epoch ms mà `nowUtcMs` trả.
+  int now;
+
+  /// Kết quả của lần `write` kế tiếp (và các lần sau).
+  CardWriteResult result = const CardWriteSuccess();
+
+  /// Khác `null` thì `write` chờ nó xong mới trả.
+  Completer<void>? hold;
+
+  /// Danh sách card của từng lần `write`, theo thứ tự.
+  final List<List<VaultCard>> writes = [];
+
+  int _ids = 0;
+
+  @override
+  String newId() {
+    _ids++;
+    return '00000000-0000-4000-8000-${_ids.toString().padLeft(12, '0')}';
+  }
+
+  @override
+  int nowUtcMs() => now;
+
+  @override
+  Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek) async {
+    writes.add(cards);
+    final gate = hold;
+    if (gate != null) {
+      await gate.future;
+    }
+    return result;
+  }
+}
 
 /// `AccountService` giả: `create`/`unlock`/`wipe` treo tới khi test gọi
 /// [completeCreate]/[completeUnlock]/[completeWipe].
@@ -180,4 +227,20 @@ Future<void> createAndEnterShell(
   await tester.pump();
   service.completeCreate(CreateSuccess(session ?? fakeSession()));
   await tester.pumpAndSettle();
+}
+
+/// Màn điện thoại dọc 390×844 (shortestSide < 600): sheet là page-sheet.
+void usePhoneView(WidgetTester tester) {
+  tester.view
+    ..physicalSize = const Size(1170, 2532)
+    ..devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+}
+
+/// Máy tính bảng 1024×1366 (shortestSide ≥ 600): sheet là form sheet.
+void useTabletView(WidgetTester tester) {
+  tester.view
+    ..physicalSize = const Size(2048, 2732)
+    ..devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
 }

@@ -163,5 +163,53 @@
   "commonCancel": "Cancel",
   "@commonCancel": {
     "description": "common.cancel: dialog button that dismisses without acting (S4 now, card delete and others later)."
+  },
+  "commonSave": "Save",
+  "@commonSave": {
+    "description": "common.save: right header button of the card form page-sheet (S9/S10); disabled until the required fields are filled."
+  },
+  "emptyCards": "No cards yet. Tap + to save your first login.",
+  "@emptyCards": {
+    "description": "empty.cards (FR-20): empty-state text centred on S7 when the vault has no card."
+  },
+  "cardNewTitle": "New Card",
+  "@cardNewTitle": {
+    "description": "card.new.title: centred title of the S9 page-sheet; also the screen-reader label of the + button on S7."
+  },
+  "cardFieldTitle": "Title",
+  "@cardFieldTitle": {
+    "description": "card.field.title: label on the credential-card and above the S9/S10 field."
+  },
+  "cardFieldUsername": "Username",
+  "@cardFieldUsername": {
+    "description": "card.field.username: label on the credential-card and above the S9/S10 field."
+  },
+  "cardFieldPassword": "Password",
+  "@cardFieldPassword": {
+    "description": "card.field.password: label on the credential-card and above the S9/S10 field."
+  },
+  "cardFieldNote": "Note",
+  "@cardFieldNote": {
+    "description": "card.field.note: label on the credential-card and above the S9/S10 field (optional field, no placeholder)."
+  },
+  "cardRequired": "Required",
+  "@cardRequired": {
+    "description": "card.required: placeholder of the three required S9/S10 fields (Title, Username, Password) while empty."
+  },
+  "cardSaveFailed": "Couldn't save the card. Please try again.",
+  "@cardSaveFailed": {
+    "description": "card.saveFailed: inline-message in S9/S10 when writing the card failed or the vault would be too large; the form keeps what was typed and Save can be tapped again."
+  },
+  "discardTitle": "Discard changes?",
+  "@discardTitle": {
+    "description": "discard.title: S12 alert-dialog title (no body), shown on Cancel, swipe down or Android Back when the card form has changes."
+  },
+  "discardKeepEditing": "Keep Editing",
+  "@discardKeepEditing": {
+    "description": "discard.actions (left, bold): S12 button that closes the dialog and keeps the form."
+  },
+  "discardDiscard": "Discard",
+  "@discardDiscard": {
+    "description": "discard.actions (right): S12 button that closes the card form without saving."
   }
 }
