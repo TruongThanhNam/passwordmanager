@@ -13,19 +13,16 @@ import '../../support/account_fakes.dart';
 // File riêng vì nạp font thật cho family `CupertinoSystemText` trong cả
 // process test: font thử mặc định của flutter_test có mọi ký tự rộng bằng
 // nhau ở mọi độ đậm, nên chữ đậm hệ thống không đổi số dòng và không kiểm
-// được phép đo Ghi chú. Roboto đi kèm Flutter SDK (artifact
-// `material_fonts`, luôn có trong cache).
+// được phép đo Ghi chú. Roboto 2.137 (Apache 2.0, `roboto_license.txt`) chép
+// vào `test/fixtures/fonts/` từ artifact `material_fonts` của Flutter SDK:
+// app đặt `uses-material-design: false` nên CI không tải artifact đó.
 
 /// Bề rộng vùng chữ Ghi chú trên điện thoại 390: lề danh sách và đệm hàng.
 const double _noteWidth =
     390 - 2 * PakSpacing.margin - 2 * PakSpacing.cellInset;
 
-Future<ByteData> _font(String name) async {
-  final root = Platform.environment['FLUTTER_ROOT']!;
-  final bytes = await File('$root/bin/cache/artifacts/material_fonts/$name')
-      .readAsBytes();
-  return ByteData.sublistView(bytes);
-}
+Future<ByteData> _font(String name) async =>
+    ByteData.sublistView(await File('test/fixtures/fonts/$name').readAsBytes());
 
 int _lines(String text, FontWeight weight) {
   final painter = TextPainter(
