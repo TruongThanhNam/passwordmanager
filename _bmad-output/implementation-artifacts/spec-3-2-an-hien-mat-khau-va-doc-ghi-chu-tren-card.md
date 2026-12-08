@@ -75,7 +75,7 @@ Mọi đường dẫn dưới `pak_manager/`.
 - [x] `_bmad-output/planning-artifacts/ux-designs/ux-passwordmanager-2026-10-26/EXPERIENCE.md` -- thêm hàng microcopy `card.passwordHidden` nguồn `[A]`.
 - [x] `test/features/shared/secret_text_test.dart` -- phân loại ký tự (ASCII, có dấu, khoảng trắng, emoji), màu sáng/tối từng loại, không `SelectableRegion`/`EditableText`, long-press không mở menu, semantics không chứa U+200B, xuống dòng không ellipsis.
 - [x] `test/features/cards/cards_screen_test.dart` -- mỗi dòng của ma trận I/O, kể cả "khóa → `find.byType(SecretText)` findsNothing", icon + nhãn trợ năng, `Brightness.dark` cho mật khẩu đang hiện.
-- [ ] `_bmad-output/implementation-artifacts/deferred-work.md` -- đóng `DW-3.1-9` bằng SHA commit.
+- [x] `_bmad-output/implementation-artifacts/deferred-work.md` -- đóng `DW-3.1-9` bằng SHA commit.
 
 **Acceptance Criteria:**
 - Given card đang ẩn, when bấm mắt, then chỉ card đó hiện password-inline tô màu `pw-letter`/`pw-digit`/`pw-symbol` (đúng bản tối khi `Brightness.dark`) và icon đổi thành mắt gạch chéo.
