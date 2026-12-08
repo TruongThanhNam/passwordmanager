@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../core/model/vault_card.dart';
 import '../../l10n/app_localizations.dart';
+import '../shared/secret_text.dart';
 import '../shared/theme/pak_colors.dart';
 import '../shared/theme/pak_radius.dart';
 import '../shared/theme/pak_spacing.dart';
@@ -27,17 +28,44 @@ const String cardHiddenPassword = '••••••••';
 
 /// credential-card của S7 (FR-17, DESIGN.md › credential-card): ô
 /// `surface-raised` bo [PakRadius.md]; hàng tiêu đề cao [cardTitleRowHeight]
-/// (body-emphasis, nút ⋯ `ink-secondary` ở góc phải, UX-DR12), rồi Tên đăng nhập, Mật khẩu (luôn
-/// [cardHiddenPassword]), Ghi chú (subhead, tối đa [cardNoteMaxLines] dòng +
-/// "…", ẩn khi rỗng). Hairline `separator` thụt [PakSpacing.cellInset] giữa
-/// các hàng.
+/// (body-emphasis, nút ⋯ `ink-secondary` ở góc phải, UX-DR12), rồi Tên đăng
+/// nhập, Mật khẩu, Ghi chú (ẩn khi rỗng). Hairline `separator` thụt
+/// [PakSpacing.cellInset] giữa các hàng.
 ///
-/// Chữ là `Text` thường: không chọn được, bấm giữ không mở menu (FR-64).
-/// Story này chưa có mắt/Copy (3.2, 3.3) và nút ⋯ chưa mở S8 (3.5).
+/// - Mật khẩu: [revealed] `false` → [cardHiddenPassword] với nhãn trợ năng
+///   `card.passwordHidden`; `true` → password-inline tô màu theo loại ký tự,
+///   xuống dòng theo ký tự. Nút mắt `accent` ở mép phải hàng, icon là hành
+///   động kế tiếp (ẩn → mắt, hiện → mắt gạch chéo), gọi [onToggleReveal].
+/// - Ghi chú: subhead, thu gọn tối đa [cardNoteMaxLines] dòng + "…". Chỉ khi
+///   thật sự vượt [cardNoteMaxLines] dòng ở bề rộng hiện tại thì bấm được
+///   ([onToggleNote], mở hết/thu gọn theo [noteExpanded]); ngắn hơn thì không
+///   nhận bấm.
+///
+/// Mật khẩu và Ghi chú hiển thị qua [SecretText] (AD-14, FR-64): không chọn,
+/// không kéo, bấm giữ không mở menu. Trạng thái hiện/mở rộng do nơi dùng giữ
+/// (`CardsScreen`), tile không có state. Story này chưa có Copy (3.3) và nút
+/// ⋯ chưa mở S8 (3.5).
 class CardTile extends StatelessWidget {
-  const CardTile({super.key, required this.card});
+  const CardTile({
+    super.key,
+    required this.card,
+    required this.revealed,
+    required this.noteExpanded,
+    required this.onToggleReveal,
+    required this.onToggleNote,
+  });
 
   final VaultCard card;
+
+  /// Mật khẩu đang hiện.
+  final bool revealed;
+
+  /// Ghi chú đang mở rộng (chỉ có tác dụng khi Ghi chú vượt
+  /// [cardNoteMaxLines] dòng).
+  final bool noteExpanded;
+
+  final VoidCallback onToggleReveal;
+  final VoidCallback onToggleNote;
 
   @override
   Widget build(BuildContext context) {
@@ -101,17 +129,29 @@ class CardTile extends StatelessWidget {
           const _Hairline(),
           _FieldRow(
             label: l10n.cardFieldPassword,
-            child: Text(cardHiddenPassword, style: valueStyle),
+            trailing: _RevealButton(
+              revealed: revealed,
+              revealLabel: l10n.pwReveal,
+              hideLabel: l10n.pwHide,
+              onPressed: onToggleReveal,
+            ),
+            child: revealed
+                ? SecretText.password(card.password)
+                : SecretText(
+                    cardHiddenPassword,
+                    style: valueStyle,
+                    semanticsLabel: l10n.cardPasswordHidden,
+                  ),
           ),
           if (card.note.isNotEmpty) ...[
             const _Hairline(),
             _FieldRow(
               label: l10n.cardFieldNote,
-              child: Text(
-                card.note,
-                maxLines: cardNoteMaxLines,
-                overflow: TextOverflow.ellipsis,
+              child: _NoteText(
+                note: card.note,
+                expanded: noteExpanded,
                 style: PakTextStyles.subhead.copyWith(color: inkPrimary),
+                onToggle: onToggleNote,
               ),
             ),
           ],
@@ -124,41 +164,174 @@ class CardTile extends StatelessWidget {
   static void _openMenu() {}
 }
 
-/// Hàng field: nhãn footnote `ink-secondary` trên, giá trị dưới.
+/// Hàng field: nhãn footnote `ink-secondary` trên, giá trị dưới. Có
+/// [trailing] (nút icon [PakSpacing.touchIcon]) thì nút đứng ở mép phải,
+/// căn giữa dọc, và hàng bỏ đệm phải (vùng chạm của nút đã là lề).
 class _FieldRow extends StatelessWidget {
-  const _FieldRow({required this.label, required this.child});
+  const _FieldRow({required this.label, required this.child, this.trailing});
 
   final String label;
   final Widget child;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: PakTextStyles.footnote.copyWith(
+            color: CupertinoDynamicColor.resolve(
+              PakColors.inkSecondary,
+              context,
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+    final trailing = this.trailing;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: cardFieldRowMinHeight),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: PakSpacing.cellInset,
-          vertical: cardFieldRowPadding,
+        padding: EdgeInsets.only(
+          left: PakSpacing.cellInset,
+          right: trailing == null ? PakSpacing.cellInset : 0,
+          top: cardFieldRowPadding,
+          bottom: cardFieldRowPadding,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: PakTextStyles.footnote.copyWith(
-                color: CupertinoDynamicColor.resolve(
-                  PakColors.inkSecondary,
-                  context,
-                ),
+        child: trailing == null
+            ? text
+            : Row(
+                children: [
+                  Expanded(child: text),
+                  trailing,
+                ],
               ),
-            ),
-            child,
-          ],
+      ),
+    );
+  }
+}
+
+/// Nút mắt của hàng Mật khẩu: icon [cardIconSize] `accent`, vùng chạm
+/// [PakSpacing.touchIcon]. Node trợ năng riêng (nút, nhãn `pw.reveal` /
+/// `pw.hide` theo hành động kế tiếp), như nút mắt của `SecretField`.
+class _RevealButton extends StatelessWidget {
+  const _RevealButton({
+    required this.revealed,
+    required this.revealLabel,
+    required this.hideLabel,
+    required this.onPressed,
+  });
+
+  final bool revealed;
+  final String revealLabel;
+  final String hideLabel;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      label: revealed ? hideLabel : revealLabel,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: CupertinoButton(
+        key: const ValueKey('card.reveal'),
+        padding: EdgeInsets.zero,
+        minimumSize: const Size.square(PakSpacing.touchIcon),
+        onPressed: onPressed,
+        child: Icon(
+          revealed ? CupertinoIcons.eye_slash : CupertinoIcons.eye,
+          size: cardIconSize,
+          color: CupertinoDynamicColor.resolve(PakColors.accent, context),
         ),
       ),
     );
+  }
+}
+
+/// Ghi chú trên card. Đo bằng [TextPainter] ở bề rộng thật: chỉ khi vượt
+/// [cardNoteMaxLines] dòng mới bọc vùng bấm (cả bề rộng hàng) và node trợ
+/// năng nút có cờ `expanded`; ngắn hơn thì là chữ trơn, không `onTap`.
+/// Dòng trống và khoảng trắng ở cuối không tính, cũng không hiển thị: chúng
+/// không được làm Ghi chú "vượt 3 dòng" mà mở ra chẳng thêm gì.
+class _NoteText extends StatelessWidget {
+  const _NoteText({
+    required this.note,
+    required this.expanded,
+    required this.style,
+    required this.onToggle,
+  });
+
+  final String note;
+  final bool expanded;
+  final TextStyle style;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final shown = note.trimRight();
+        final overflows = _exceedsMaxLines(
+          context,
+          shown,
+          constraints.maxWidth,
+        );
+        final text = SecretText(
+          shown,
+          style: style,
+          maxLines: overflows && expanded ? null : cardNoteMaxLines,
+        );
+        if (!overflows) {
+          return text;
+        }
+        return Semantics(
+          container: true,
+          button: true,
+          expanded: expanded,
+          onTap: onToggle,
+          child: GestureDetector(
+            key: const ValueKey('card.note'),
+            behavior: HitTestBehavior.opaque,
+            // Hành động tap đã có ở node Semantics bên ngoài; để nguyên thì
+            // hai onTap xung đột và tách thành node con không cờ nút.
+            excludeFromSemantics: true,
+            onTap: onToggle,
+            // Không có đối thủ thì bấm giữ rồi thả vẫn tính là tap; nhận
+            // bấm giữ (không làm gì) để bấm giữ không mở/thu Ghi chú.
+            onLongPress: _ignoreLongPress,
+            child: SizedBox(width: constraints.maxWidth, child: text),
+          ),
+        );
+      },
+    );
+  }
+
+  static void _ignoreLongPress() {}
+
+  /// Cùng kiểu chữ như `Text` sẽ vẽ (DefaultTextStyle + chữ đậm hệ thống +
+  /// cỡ chữ hệ thống), nên số dòng đo khớp số dòng hiện.
+  bool _exceedsMaxLines(BuildContext context, String shown, double maxWidth) {
+    var effective = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) {
+      effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: shown, style: effective),
+      maxLines: cardNoteMaxLines,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout(maxWidth: maxWidth);
+    final exceeded = painter.didExceedMaxLines;
+    painter.dispose();
+    return exceeded;
   }
 }
 

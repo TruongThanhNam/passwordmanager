@@ -158,6 +158,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get cardRequired => 'Bắt buộc';
 
   @override
+  String get cardPasswordHidden => 'Mật khẩu đang ẩn';
+
+  @override
   String get cardSaveFailed => 'Không lưu được card. Hãy thử lại.';
 
   @override

@@ -196,6 +196,10 @@
   "@cardRequired": {
     "description": "card.required: placeholder of the three required S9/S10 fields (Title, Username, Password) while empty."
   },
+  "cardPasswordHidden": "Password hidden",
+  "@cardPasswordHidden": {
+    "description": "card.passwordHidden: screen-reader label of the hidden password (eight fixed dots) on the S7 credential-card; the eye button next to it uses pw.reveal / pw.hide."
+  },
   "cardSaveFailed": "Couldn't save the card. Please try again.",
   "@cardSaveFailed": {
     "description": "card.saveFailed: inline-message in S9/S10 when writing the card failed or the vault would be too large; the form keeps what was typed and Save can be tapped again."

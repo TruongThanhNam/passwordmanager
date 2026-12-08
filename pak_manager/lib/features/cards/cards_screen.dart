@@ -28,6 +28,9 @@ const double cardsFabGlyph = 26;
 /// Độ dày nét dấu "+".
 const double cardsFabStroke = 3;
 
+/// Vị trí tab Quản lý mật khẩu trong khung 3 tab (`HomeShell`).
+const int cardsTabIndex = 0;
+
 /// S7 — tab Quản lý mật khẩu (FR-17, FR-18, FR-20, FR-21): nav-bar
 /// `tab.cards`; danh sách credential-card theo thứ tự của `VaultSession`
 /// (`createdAt` giảm dần, hòa theo id) hoặc empty-state `empty.cards` căn
@@ -35,8 +38,17 @@ const double cardsFabStroke = 3;
 ///
 /// Chỉ đọc card qua `vaultSessionProvider` và dựng lại khi
 /// `VaultSession.cardsChanged` phát. Search-bar thuộc story 3.4.
+///
+/// Giữ trạng thái hiện mật khẩu / mở rộng Ghi chú theo id card, chỉ trong
+/// RAM (không ghi đĩa, không vào `VaultSession`). Trạng thái thuộc "lượt vào
+/// tab": [tabs] rời [cardsTabIndex] là mọi mật khẩu về ẩn, mọi Ghi chú về
+/// thu gọn ngay lúc rời (tab card vẫn sống offstage, không để bản rõ nằm
+/// trong cây). Khóa thì `SessionGate` thay cả cây nên trạng thái mất theo.
 class CardsScreen extends ConsumerStatefulWidget {
-  const CardsScreen({super.key});
+  const CardsScreen({super.key, required this.tabs});
+
+  /// Controller của khung tab, để biết lúc rời tab card.
+  final CupertinoTabController tabs;
 
   @override
   ConsumerState<CardsScreen> createState() => _CardsScreenState();
@@ -48,20 +60,68 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
   /// Đang có S9 mở từ màn này: chặn bấm FAB lặp.
   bool _formOpen = false;
 
+  /// Id các card đang hiện mật khẩu.
+  final Set<String> _revealed = {};
+
+  /// Id các card đang mở rộng Ghi chú.
+  final Set<String> _expandedNotes = {};
+
   @override
   void initState() {
     super.initState();
+    widget.tabs.addListener(_onTabChanged);
     _changes = ref.read(vaultSessionProvider).cardsChanged.listen((_) {
       if (mounted) {
-        setState(() {});
+        setState(_pruneMissing);
       }
     });
   }
 
   @override
+  void didUpdateWidget(CardsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabs != widget.tabs) {
+      oldWidget.tabs.removeListener(_onTabChanged);
+      widget.tabs.addListener(_onTabChanged);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.tabs.removeListener(_onTabChanged);
     unawaited(_changes?.cancel());
     super.dispose();
+  }
+
+  /// Rời tab card: về ẩn/thu gọn hết.
+  void _onTabChanged() {
+    if (widget.tabs.index == cardsTabIndex) {
+      return;
+    }
+    if (_revealed.isNotEmpty || _expandedNotes.isNotEmpty) {
+      setState(() {
+        _revealed.clear();
+        _expandedNotes.clear();
+      });
+    }
+  }
+
+  /// Bỏ id của card không còn trong danh sách (đã xóa, hoặc phiên đã khóa).
+  void _pruneMissing() {
+    final ids = switch (ref.read(vaultSessionProvider).readCards()) {
+      SessionOk(:final value) => {for (final card in value) card.id},
+      SessionLocked() => const <String>{},
+    };
+    _revealed.retainAll(ids);
+    _expandedNotes.retainAll(ids);
+  }
+
+  void _toggle(Set<String> ids, String id) {
+    setState(() {
+      if (!ids.remove(id)) {
+        ids.add(id);
+      }
+    });
   }
 
   Future<void> _openNewCard() async {
@@ -124,10 +184,17 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
                       itemCount: cards.length,
                       separatorBuilder: (_, _) =>
                           const SizedBox(height: PakSpacing.cardGap),
-                      itemBuilder: (context, index) => CardTile(
-                        key: ValueKey<String>(cards[index].id),
-                        card: cards[index],
-                      ),
+                      itemBuilder: (context, index) {
+                        final id = cards[index].id;
+                        return CardTile(
+                          key: ValueKey<String>(id),
+                          card: cards[index],
+                          revealed: _revealed.contains(id),
+                          noteExpanded: _expandedNotes.contains(id),
+                          onToggleReveal: () => _toggle(_revealed, id),
+                          onToggleNote: () => _toggle(_expandedNotes, id),
+                        );
+                      },
                     ),
                   ),
           ),

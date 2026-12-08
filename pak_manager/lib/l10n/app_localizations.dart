@@ -362,6 +362,12 @@ abstract class AppLocalizations {
   /// **'Required'**
   String get cardRequired;
 
+  /// card.passwordHidden: screen-reader label of the hidden password (eight fixed dots) on the S7 credential-card; the eye button next to it uses pw.reveal / pw.hide.
+  ///
+  /// In en, this message translates to:
+  /// **'Password hidden'**
+  String get cardPasswordHidden;
+
   /// card.saveFailed: inline-message in S9/S10 when writing the card failed or the vault would be too large; the form keeps what was typed and Save can be tapped again.
   ///
   /// In en, this message translates to:

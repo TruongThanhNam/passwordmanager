@@ -44,6 +44,7 @@
   "cardFieldPassword": "Mật khẩu",
   "cardFieldNote": "Ghi chú",
   "cardRequired": "Bắt buộc",
+  "cardPasswordHidden": "Mật khẩu đang ẩn",
   "cardSaveFailed": "Không lưu được card. Hãy thử lại.",
   "discardTitle": "Bỏ thay đổi?",
   "discardKeepEditing": "Tiếp tục sửa",
