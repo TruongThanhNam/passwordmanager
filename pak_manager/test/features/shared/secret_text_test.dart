@@ -102,6 +102,38 @@ void main() {
     );
   }
 
+  testWidgets('fr33_ux_dr25_password_breaks_between_graphemes_not_inside', (
+    tester,
+  ) async {
+    // `á` tổ hợp (a + dấu sắc kết hợp), emoji ghép ZWJ, cờ: mỗi cụm là một
+    // ký tự, không chèn U+200B vào giữa cụm, cả cụm một màu theo rune đầu.
+    const decomposed = 'á';
+    const family = '👨‍👩‍👧';
+    const flag = '🇻🇳';
+    await _pump(
+      tester,
+      const SecretText.password('$decomposed${family}1$flag'),
+    );
+
+    final plain = tester.widget<RichText>(_rich).text.toPlainText();
+    expect(plain.split(secretTextBreak), [decomposed, family, '1', flag]);
+    final letter = PakColors.pwLetter.color.toARGB32();
+    final digit = PakColors.pwDigit.color.toARGB32();
+    final symbol = PakColors.pwSymbol.color.toARGB32();
+    expect(_coloredChars(tester), [
+      ('a', letter),
+      ('́', letter),
+      ('👨', symbol),
+      ('‍', symbol),
+      ('👩', symbol),
+      ('‍', symbol),
+      ('👧', symbol),
+      ('1', digit),
+      ('🇻', symbol),
+      ('🇳', symbol),
+    ]);
+  });
+
   testWidgets('ux_dr25_password_accepts_display_style', (tester) async {
     await _pump(
       tester,

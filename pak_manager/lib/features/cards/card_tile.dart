@@ -26,6 +26,16 @@ const double cardIconSize = 22;
 /// Mật khẩu ẩn: 8 chấm cố định, không lộ độ dài (FR-17).
 const String cardHiddenPassword = '••••••••';
 
+/// Các dòng chỉ có khoảng trắng ở đầu chuỗi.
+final RegExp _leadingBlankLines = RegExp(r'^(?:[^\S\n]*\n)+');
+
+/// Ghi chú như hiện trên card: bỏ dòng trống ở đầu và khoảng trắng ở cuối.
+/// Dòng trống cuối không được làm Ghi chú "vượt 3 dòng" mà mở ra chẳng thêm
+/// gì; dòng trống đầu không được đẩy nội dung thật ra khỏi 3 dòng thu gọn.
+/// Rỗng (kể cả Ghi chú chỉ có khoảng trắng) thì ẩn cả hàng Ghi chú.
+String _shownNote(String note) =>
+    note.trimRight().replaceFirst(_leadingBlankLines, '');
+
 /// credential-card của S7 (FR-17, DESIGN.md › credential-card): ô
 /// `surface-raised` bo [PakRadius.md]; hàng tiêu đề cao [cardTitleRowHeight]
 /// (body-emphasis, nút ⋯ `ink-secondary` ở góc phải, UX-DR12), rồi Tên đăng
@@ -75,6 +85,7 @@ class CardTile extends StatelessWidget {
       context,
     );
     final valueStyle = PakTextStyles.body.copyWith(color: inkPrimary);
+    final note = _shownNote(card.note);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: CupertinoDynamicColor.resolve(PakColors.surfaceRaised, context),
@@ -143,12 +154,12 @@ class CardTile extends StatelessWidget {
                     semanticsLabel: l10n.cardPasswordHidden,
                   ),
           ),
-          if (card.note.isNotEmpty) ...[
+          if (note.isNotEmpty) ...[
             const _Hairline(),
             _FieldRow(
               label: l10n.cardFieldNote,
               child: _NoteText(
-                note: card.note,
+                note: note,
                 expanded: noteExpanded,
                 style: PakTextStyles.subhead.copyWith(color: inkPrimary),
                 onToggle: onToggleNote,
@@ -258,8 +269,8 @@ class _RevealButton extends StatelessWidget {
 /// Ghi chú trên card. Đo bằng [TextPainter] ở bề rộng thật: chỉ khi vượt
 /// [cardNoteMaxLines] dòng mới bọc vùng bấm (cả bề rộng hàng) và node trợ
 /// năng nút có cờ `expanded`; ngắn hơn thì là chữ trơn, không `onTap`.
-/// Dòng trống và khoảng trắng ở cuối không tính, cũng không hiển thị: chúng
-/// không được làm Ghi chú "vượt 3 dòng" mà mở ra chẳng thêm gì.
+/// [note] đã qua [_shownNote]: dòng trống đầu/cuối không tính, cũng không
+/// hiển thị.
 class _NoteText extends StatelessWidget {
   const _NoteText({
     required this.note,
@@ -277,14 +288,9 @@ class _NoteText extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final shown = note.trimRight();
-        final overflows = _exceedsMaxLines(
-          context,
-          shown,
-          constraints.maxWidth,
-        );
+        final overflows = _exceedsMaxLines(context, note, constraints.maxWidth);
         final text = SecretText(
-          shown,
+          note,
           style: style,
           maxLines: overflows && expanded ? null : cardNoteMaxLines,
         );

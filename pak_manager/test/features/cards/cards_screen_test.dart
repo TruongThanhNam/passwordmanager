@@ -603,6 +603,30 @@ void main() {
     }
   });
 
+  testWidgets(
+    'fr17_ux_dr26_blank_note_hides_row_and_leading_blank_lines_dropped',
+    (tester) async {
+      final blank = _card(1, note: '  \n\t\n ');
+      final leading = _card(2, note: '\n  \n\n\t\nabc');
+      await _enter(tester, cards: [blank, leading]);
+
+      // Ghi chú chỉ có khoảng trắng: ẩn cả hàng như Ghi chú rỗng.
+      expect(_in(blank, find.text('Ghi chú')), findsNothing);
+      // Dòng trống đầu không tính, cũng không hiện: nội dung thật ở dòng 1,
+      // không "…", không bấm được.
+      expect(
+        _in(leading, find.byKey(const ValueKey('card.note'))),
+        findsNothing,
+      );
+      final note = _in(leading, find.text('abc'));
+      expect(note, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: note, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+    },
+  );
+
   testWidgets('fr17_ux_dr26_note_overflow_respects_text_scale', (tester) async {
     // Một đoạn không xuống dòng: vừa 3 dòng ở cỡ chữ gốc, gãy thành ≥ 4 dòng
     // khi cỡ chữ hệ thống 1,3. Chữ đậm hệ thống: xem
@@ -687,7 +711,7 @@ void main() {
     tester,
   ) async {
     usePhoneView(tester);
-    final a = _card(1, note: 'ghi chú giả');
+    final a = _card(1, note: 'dòng 1\ndòng 2\ndòng 3\ndòng 4\ndòng 5');
     final service = FakeAccountService();
     await pumpGateApp(tester, service: service);
     await createAndEnterShell(
@@ -696,8 +720,11 @@ void main() {
       fakeSession(null, FakeCardStore(), [a]),
     );
     await _tapEye(tester, a);
+    await tester.tap(_in(a, find.byKey(const ValueKey('card.note'))));
+    await tester.pump();
     expect(_shownPassword(tester, a), a.password);
     expect(_textContaining(a.password), findsWidgets);
+    expect(tester.widget<CardTile>(_tile(a)).noteExpanded, isTrue);
 
     final gate = tester.state<SessionGateState>(find.byType(SessionGate));
     await gate.controller.lock();
@@ -707,7 +734,7 @@ void main() {
     expect(find.byType(SecretText, skipOffstage: false), findsNothing);
     expect(_textContaining(a.password), findsNothing);
 
-    // Mở khóa lại: A ẩn.
+    // Mở khóa lại: A ẩn, Ghi chú thu gọn.
     await tester.enterText(find.byType(SecretField), validPassword);
     await tester.pump();
     await tester.tap(find.byType(PakPrimaryButton));
@@ -720,6 +747,11 @@ void main() {
     expect(_shownPasswords, findsNothing);
     expect(_in(a, find.text(cardHiddenPassword)), findsOneWidget);
     expect(_eyeIcon(tester, a), CupertinoIcons.eye);
+    expect(tester.widget<CardTile>(_tile(a)).noteExpanded, isFalse);
+    expect(
+      tester.widget<Text>(_in(a, find.text(a.note))).maxLines,
+      cardNoteMaxLines,
+    );
   });
 
   testWidgets('fr17_fr21_saving_new_card_keeps_reveal_state_by_id', (

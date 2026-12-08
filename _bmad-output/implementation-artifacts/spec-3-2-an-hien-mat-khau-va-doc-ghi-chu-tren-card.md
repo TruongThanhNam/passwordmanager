@@ -82,6 +82,34 @@ Mọi đường dẫn dưới `pak_manager/`.
 - Given mật khẩu hoặc Ghi chú hiển thị qua `SecretText`, when bấm giữ hoặc kéo, then không có vùng chọn, không menu hệ thống, không kéo ra được.
 - Given card có mật khẩu đang hiện, when app bị khóa, then cây UI không còn `SecretText` nào (AD-22).
 
+### Review Findings
+
+Vòng 2 (2026-12-08), diff `origin/main...HEAD` (`e6cc4cf`, `b64d471`). Lớp: blind-hunter, edge-case-hunter, verification-gap (không có gap), acceptance-auditor.
+
+- [x] [Review][Patch] Ghi chú chỉ toàn khoảng trắng/xuống dòng vẫn hiện hairline + nhãn "Ghi chú" với giá trị rỗng: điều kiện ẩn hàng xét `card.note.isNotEmpty` (chuỗi gốc, form lưu `_note.text` không trim) trong khi `_NoteText` hiện `note.trimRight()`; xét chuỗi đã trim cho điều kiện ẩn [pak_manager/lib/features/cards/card_tile.dart:146]
+- [x] [Review][Patch] Ghi chú mở đầu bằng ≥ 3 dòng trống (`"\n\n\nabc"`) thu gọn thành 3 dòng trống + "…", nội dung thật bị giấu tới khi bấm: chỉ bỏ dòng trống cuối (`trimRight`), chưa bỏ dòng trống đầu [pak_manager/lib/features/cards/card_tile.dart:280]
+- [x] [Review][Patch] Test khóa không kiểm Ghi chú đang mở rộng trở về thu gọn sau khóa/mở khóa (AC epics.md 3.2): test dùng Ghi chú ngắn `ghi chú giả` nên không mở rộng được, và sau khi vào lại chỉ kiểm mật khẩu [pak_manager/test/features/cards/cards_screen_test.dart:686]
+- [x] [Review][Patch] Không test nào chứng minh U+200B chèn theo grapheme: đổi `text.characters` thành `text.runes` vẫn xanh, vì test chỉ có `á` dựng sẵn và `😀` một code point; thêm test với `a` + `́` (và emoji ghép ZWJ) kiểm không có `secretTextBreak` trong cụm và cả cụm một màu [pak_manager/lib/features/shared/secret_text.dart:137]
+
+Đã sửa (vòng 2): `_shownNote` bỏ dòng trống đầu và khoảng trắng cuối, dùng chung cho điều kiện ẩn hàng và chữ hiện/đo. Test mới `fr17_ux_dr26_blank_note_hides_row_and_leading_blank_lines_dropped` và `fr33_ux_dr25_password_breaks_between_graphemes_not_inside`; test khóa nay mở rộng Ghi chú trước khi khóa và kiểm thu gọn sau khi vào lại. Kiểm bằng đột biến: trả điều kiện ẩn về chuỗi gốc, bỏ bước bỏ dòng trống đầu, hay đổi `characters` thành `runes` đều làm test tương ứng hỏng.
+
+**Rejected:**
+
+- `false`: Spec frontmatter `status: 'done'` không khớp sprint-status `review`: sửa nghĩa là sửa spec đang review; bước đồng bộ trạng thái của workflow ghi lại cả hai.
+- `false`: Thay đổi `trimRight` chưa ghi vào Spec Change Log: sửa nghĩa là sửa spec; đã ghi ở Review Triage Log vòng 1 (#16).
+- `false`: Mật khẩu ẩn (`body`) và hiện (`passwordInline`) khác kiểu chữ: đúng như spec và UX-DR25/26 quy định.
+- `low`: `card_note_bold_text_test.dart` phụ thuộc `FLUTTER_ROOT` và `material_fonts` trong cache SDK: `bin/flutter` export `FLUTTER_ROOT`, tiến trình test kế thừa, `material_fonts` thuộc bộ artifact luôn tải; chỉ hỏng khi SDK đổi bố cục cache, sửa phải thêm nhánh báo lỗi.
+- `false`: `SecretText` thiếu `textAlign` cho password-display căn giữa: spec giới hạn `SecretText` chỉ nhận `style`; chưa nơi nào cần căn giữa, Epic 4 thêm khi dựng S14/S11.
+- `low`: `last_updated` của sprint-status (23:40) sau giờ commit: bước đồng bộ trạng thái của lần review này ghi lại.
+- `false`: Mục đã reject ở vòng 1 (B4, B5, #2/#11, B9) không đưa vào `deferred-work.md`: reject là quyết định không theo dõi, không phải hoãn; mở lại là tranh luận lại quyết định vòng 1.
+- `low`: `_pruneMissing` không có test: id thừa trong Set là vô hại (id ngẫu nhiên, không tái dùng, Set mất khi khóa); lỗi "xóa hết mỗi lần đổi" đã bị test "thêm card khi A đang hiện" bắt; test cần dựng session giả phát `cardsChanged` khi bỏ card.
+- `false`: `expect(find.text('Copy'), findsNothing)` không kiểm gì ở locale `vi`: hai expect kiểu toolbar ngay trên đã hỏng trước nếu toolbar xuất hiện, nên không có hồi quy lọt qua.
+- `false`: `_exceedsMaxLines` thiếu `textHeightBehavior`/`strutStyle`/`textWidthBasis`: các thuộc tính này không đổi chỗ ngắt dòng (chỉ chiều cao dòng đầu/cuối và bề rộng báo cáo), app không đặt strut; số dòng đo vẫn khớp.
+- `low`: Vùng bấm Ghi chú không gồm nhãn "Ghi chú" và đệm hàng; VoiceOver đọc nhãn và nút thành hai điểm dừng: vẫn bấm được cả bề rộng chữ, nút có nhãn là nội dung Ghi chú; sửa phải dựng lại `_FieldRow`.
+- `false`: Nhãn trợ năng mật khẩu ẩn lặp "Mật khẩu, Mật khẩu đang ẩn": Implementation Notes đã chấp nhận; đổi chuỗi là sửa quyết định của spec.
+- `low`: Ghi chú hết vượt 3 dòng (xoay ngang, giảm cỡ chữ) rồi vượt lại thì hiện sẵn mở rộng: chỉ xảy ra khi đổi bề rộng/cỡ chữ trong lúc ở tab, và giữ lựa chọn mở rộng của người dùng là hành vi hợp lý.
+- `false`: `CardsScreen` nhận `CupertinoTabController` cụ thể thay vì `ValueListenable<int>`: Code Map cho phép cả hai; test dựng được `CupertinoTabController` trực tiếp, không nêu được nơi sẽ hỏng.
+
 ## Implementation Notes
 
 - Chèn U+200B và phân loại theo grapheme (`characters`), loại của grapheme là loại của rune đầu: không tách dấu kết hợp hay emoji ghép. Với chữ dựng sẵn thì kết quả trùng với phân loại theo rune.
