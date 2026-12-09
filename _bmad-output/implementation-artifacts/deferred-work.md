@@ -351,6 +351,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: Hàng Mật khẩu trên credential-card hiện `••••••••` bằng `Text` trần, không có nhãn trợ năng; VoiceOver/TalkBack đọc thành chuỗi dấu chấm.
   evidence: Low, có thật (review story 3.1 vòng 2, blind-hunter). Story 3.2 thay hàng này bằng `SecretText` (che + nút mắt); đặt nhãn kiểu "mật khẩu đang ẩn" (key l10n mới) trong 3.2.
+  status: done — 2026-12-08 — SHA e6cc4cf (story 3.2): hàng Mật khẩu dùng `SecretText` với nhãn trợ năng `card.passwordHidden` ("Mật khẩu đang ẩn" / "Password hidden"); nút mắt mang nhãn `pw.reveal` / `pw.hide`. Test `fr17_ux_dr12_eye_reveals_only_that_card_then_hides_again`.
 - id: DW-3.1-10
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: Phần `recent` của `DW-2.5-2`: đường ghi `recent` (Epic 4, Recent của generator) phải đi qua cùng trần với lần mở khóa (`AccountService.maxDataFileBytes`, cùng phép kiểm như `CardStorePort` của `cards`), kèm test "ghi được thì mở được" cho `recent`.

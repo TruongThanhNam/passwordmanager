@@ -161,6 +161,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cardRequired => 'Required';
 
   @override
+  String get cardPasswordHidden => 'Password hidden';
+
+  @override
   String get cardSaveFailed => 'Couldn\'t save the card. Please try again.';
 
   @override

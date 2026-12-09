@@ -119,6 +119,7 @@ Cột **Nguồn**: `PRD` = chuỗi nguyên văn hoặc tên tham chiếu trong P
 | card.new.title / edit.title | Card mới / Sửa card | New Card / Edit Card | Tiêu đề page-sheet S9 / S10 | mock (VI) · [A] (EN) |
 | card.generate | Tạo mật khẩu | Generate Password | button-text dưới ô Mật khẩu S9/S10 | PRD (VI) · [A] (EN) |
 | card.required | Bắt buộc | Required | **Placeholder** của 3 ô bắt buộc (Tiêu đề, Tên đăng nhập, Mật khẩu); Ghi chú không có placeholder | memlog |
+| card.passwordHidden | Mật khẩu đang ẩn | Password hidden | Nhãn trợ năng của `••••••••` trên credential-card (trình đọc màn hình không đọc chuỗi dấu chấm); nút mắt bên cạnh dùng `pw.reveal` / `pw.hide` | [A] |
 | search.placeholder | Tìm theo tiêu đề | Search by title | | mock (VI) · [A] (EN) |
 | generator.length | Độ dài mật khẩu | Password Length | Hàng S14 | PRD (EN) · mock (VI) |
 | sheet.length (S11, có dấu hai chấm như ảnh) | Độ dài mật khẩu: | Password Length: | | ảnh (EN) · mock (VI) |

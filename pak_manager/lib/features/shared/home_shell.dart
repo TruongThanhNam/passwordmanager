@@ -86,7 +86,7 @@ class _TabShell extends StatelessWidget {
       ),
       tabBuilder: (context, index) => CupertinoTabView(
         builder: (context) => switch (index) {
-          0 => const CardsScreen(),
+          cardsTabIndex => CardsScreen(tabs: controller),
           1 => _TabPage(title: l10n.generatorTitle),
           _ => const SettingsScreen(),
         },
