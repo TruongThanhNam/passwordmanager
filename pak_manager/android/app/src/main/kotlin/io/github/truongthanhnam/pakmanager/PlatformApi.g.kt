@@ -91,6 +91,24 @@ interface PlatformApi {
    * Dùng cho integration test (AD-11, AD-14).
    */
   fun isExcludedFromBackup(dirPath: String): Boolean
+  /**
+   * Ghi [value] vào clipboard, gắn nhãn [nonce] của lần copy (AD-17).
+   * [expireMs] là thời gian sống (ms) tính từ lúc ghi.
+   * iOS: `setItems` với `localOnly` (không Universal Clipboard) và
+   * `expirationDate` = bây giờ + [expireMs]; nhớ [nonce] và `changeCount`
+   * sau khi ghi. Android: nhãn `ClipDescription` = [nonce], gắn cờ
+   * `android.content.extra.IS_SENSITIVE` ở mọi API level (OS che bản xem
+   * trước từ API 33); [expireMs] không dùng. Không log [value].
+   */
+  fun clipboardCopy(value: String, nonce: String, expireMs: Long)
+  /**
+   * Xóa clipboard nếu nó vẫn là lần copy mang [nonce]; kiểm và xóa trong
+   * cùng một lời gọi. Trả `true` khi đã xóa. Không đọc nội dung clip.
+   * iOS: so [nonce] với nonce đã nhớ và `changeCount` hiện tại với số đã
+   * nhớ. Android: so nhãn của `getPrimaryClipDescription()`; xóa bằng
+   * `clearPrimaryClip` (API ≥ 28) hoặc clip rỗng (API 24–27).
+   */
+  fun clipboardClearIfOurs(nonce: String): Boolean
 
   companion object {
     /** The codec used by PlatformApi. */
@@ -190,6 +208,43 @@ interface PlatformApi {
             val dirPathArg = args[0] as String
             val wrapped: List<Any?> = try {
               listOf(api.isExcludedFromBackup(dirPathArg))
+            } catch (exception: Throwable) {
+              PlatformApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.pak_manager.PlatformApi.clipboardCopy$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val valueArg = args[0] as String
+            val nonceArg = args[1] as String
+            val expireMsArg = args[2] as Long
+            val wrapped: List<Any?> = try {
+              api.clipboardCopy(valueArg, nonceArg, expireMsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              PlatformApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.pak_manager.PlatformApi.clipboardClearIfOurs$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val nonceArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.clipboardClearIfOurs(nonceArg))
             } catch (exception: Throwable) {
               PlatformApiPigeonUtils.wrapError(exception)
             }

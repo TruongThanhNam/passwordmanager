@@ -415,8 +415,12 @@ void main() {
     final eye = _in(a, find.byKey(const ValueKey('card.reveal')));
     final button = tester.getRect(eye);
     expect(button.size, const Size.square(PakSpacing.touchIcon));
-    // Mép phải hàng Mật khẩu = mép phải card.
-    expect(button.right, moreOrLessEquals(tester.getRect(_tile(a)).right));
+    // Nút mắt ngay bên trái nút Copy; Copy ở mép phải card (story 3.3).
+    final copy = tester.getRect(
+      _in(a, find.byKey(const ValueKey('card.copyPassword'))),
+    );
+    expect(button.right, moreOrLessEquals(copy.left));
+    expect(copy.right, moreOrLessEquals(tester.getRect(_tile(a)).right));
     final icon = tester.widget<Icon>(
       find.descendant(of: eye, matching: find.byType(Icon)),
     );

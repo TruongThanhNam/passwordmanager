@@ -135,8 +135,10 @@
 
 ## Deferred from: code review of spec-1-8-khoa-vault-va-xoa-du-lieu-giai-ma-khoi-bo-nho.md (2026-11-10)
 
-- Cửa sổ giữa `session.lock()` và `_notify()` trong `SessionController._runLock` (trong lúc await `clearClipboardIfOurs`): HomeShell vẫn hiện với phiên đã khóa, nhánh reset navigator key `_lastInSession` trong `SessionGate` chưa có test. Khi có hook clipboard thật (Epic 3/5/6): cho phép inject hook vào gate, viết test lock với hook chậm + pump một frame.
+- id: DW-1.8-1
+  summary: Cửa sổ giữa `session.lock()` và `_notify()` trong `SessionController._runLock` (trong lúc await `clearClipboardIfOurs`): HomeShell vẫn hiện với phiên đã khóa, nhánh reset navigator key `_lastInSession` trong `SessionGate` chưa có test. Khi có hook clipboard thật (Epic 3/5/6): cho phép inject hook vào gate, viết test lock với hook chậm + pump một frame.
   note: phần mất giới hạn phiên và lock của phiên mới bị gộp vào lock cũ đã sửa theo action item `epic-1-retro-item-7` (SHA fe4bcb9, CI run 45027723303; `session_controller.dart`: `_runLock` không tăng epoch khi `enter` đã chen vào; `lock()` không trả `Future` của phiên cũ cho phiên mới; test `fr15_ad09_enter_during_slow_clipboard_keeps_session_limit`, `ad09_lock_of_new_session_not_merged_into_old_lock`, `ad09_enter_during_flush_draft_is_not_disturbed_by_old_lock`). Còn mở: phần UI ở trên (HomeShell còn hiện trong lúc hook chạy, nhánh `_lastInSession` chưa có test), làm khi story 3.3 nối hook clipboard thật.
+  status: done — 2026-12-15 — SHA TODO-3.3 (story 3.3, `spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`): `_runLock` báo listener ngay sau `session.lock()`, trước hook clipboard, nên gate gỡ cây phiên (đổi navigator key qua nhánh `_lastInSession`) mà không chờ hook; `ClipboardService.clearIfOurs` nối vào `SessionController` và `WipeCoordinator` ở `main.dart`. Test `ad09_slow_clipboard_hook_removes_home_shell_in_one_frame`, `ad09_lock_notifies_before_slow_clipboard_hook`.
 
 ## Deferred from: code review of spec-1-9-tu-khoa-khi-chay-nen-va-gioi-han-phien.md (2026-11-10)
 
@@ -343,6 +345,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: `epic-3-context.md` (mục Cross-Story Dependencies) vẫn ghi `DW-2.3-1`, `DW-2.3-2`, `DW-2.5-2` là việc còn mở trước khi ghi `cards` thật, dù story 3.1 đã đóng; story sau đọc context có thể làm lại.
   evidence: Low, có thật (review story 3.1 vòng 2, blind-hunter). Cập nhật khi biên dịch lại epic context, hoặc sửa tay đoạn đó.
+  status: done — 2026-12-15 — SHA TODO-3.3 (story 3.3): `epic-3-context.md` biên dịch lại, mục Cross-Story Dependencies ghi `DW-2.3-1`, `DW-2.3-2`, phần `cards` của `DW-2.5-2` vào "Đã đóng, không làm lại".
 - id: DW-3.1-8
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: EXPERIENCE.md ghi nguồn `card.saveFailed` là `memlog` và `login.retry` là `[A]` ("đã ghi memlog"), nhưng `.memlog.md` không có mục nào cho hai chuỗi này; bản EN của `card.saveFailed` cũng phải là `[A]` theo chú giải.
@@ -356,3 +359,14 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: Phần `recent` của `DW-2.5-2`: đường ghi `recent` (Epic 4, Recent của generator) phải đi qua cùng trần với lần mở khóa (`AccountService.maxDataFileBytes`, cùng phép kiểm như `CardStorePort` của `cards`), kèm test "ghi được thì mở được" cho `recent`.
   evidence: Medium chưa xảy ra (review story 3.1 vòng 2, blind-hunter): `DW-2.5-2` gồm `cards`/`recent`, story 3.1 chỉ chặn `cards` và `DW-3.1-3` chỉ theo dõi import.
+
+## Deferred from: code review of spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md (2026-12-16)
+
+- id: DW-3.3-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
+  summary: Không test nào kiểm tùy chọn ghi native của AD-17: cờ sensitive trên `ClipDescription` (Android), `localOnly` và `expirationDate` (iOS); bỏ các tùy chọn này thì mọi test vẫn xanh.
+  evidence: Medium chưa kiểm chứng (review story 3.3, verification-gap + blind-hunter). Integration test chỉ kiểm giá trị trả về của `clipboardClearIfOurs`. Kiểm được bằng một method Pigeon chỉ cho test (như `isExcludedFromBackup`) đọc `primaryClipDescription.extras` trên emulator API 34, còn iOS cần máy thật (đọc pasteboard bật hộp thoại xin dán). Gộp vào vòng kiểm máy thật (retro Epic 2, item 19) cùng đường xóa bằng clip rỗng của API 24–27.
+- id: DW-3.3-2
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
+  summary: Action item `epic-2-retro-item-15` trong `sprint-status.yaml` vẫn ghi `open` dù `DW-2.3-1`/`DW-2.3-2` đã đóng ở story 3.1 (SHA 2c5bdee).
+  evidence: Low, có từ trước story 3.3 (review story 3.3, blind-hunter); `epic-3-context.md` đã ghi là đã xử lý. Chủ item (architect) xác nhận rồi đổi status kèm SHA.

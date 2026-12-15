@@ -51,10 +51,14 @@ String _shownNote(String note) =>
 ///   ([onToggleNote], mở hết/thu gọn theo [noteExpanded]); ngắn hơn thì không
 ///   nhận bấm.
 ///
+/// - Copy (FR-64): nút `doc_on_doc` `accent` ở mép phải hàng Tên đăng nhập
+///   ([onCopyUsername]) và hàng Mật khẩu, bên phải nút mắt
+///   ([onCopyPassword], chạy cả khi mật khẩu đang ẩn). Nhãn trợ năng `copy`.
+///
 /// Mật khẩu và Ghi chú hiển thị qua [SecretText] (AD-14, FR-64): không chọn,
-/// không kéo, bấm giữ không mở menu. Trạng thái hiện/mở rộng do nơi dùng giữ
-/// (`CardsScreen`), tile không có state. Story này chưa có Copy (3.3) và nút
-/// ⋯ chưa mở S8 (3.5).
+/// không kéo, bấm giữ không mở menu; lấy mật khẩu ra chỉ bằng Copy. Trạng
+/// thái hiện/mở rộng do nơi dùng giữ (`CardsScreen`), tile không có state.
+/// Nút ⋯ chưa mở S8 (3.5).
 class CardTile extends StatelessWidget {
   const CardTile({
     super.key,
@@ -63,6 +67,8 @@ class CardTile extends StatelessWidget {
     required this.noteExpanded,
     required this.onToggleReveal,
     required this.onToggleNote,
+    required this.onCopyUsername,
+    required this.onCopyPassword,
   });
 
   final VaultCard card;
@@ -76,6 +82,12 @@ class CardTile extends StatelessWidget {
 
   final VoidCallback onToggleReveal;
   final VoidCallback onToggleNote;
+
+  /// Copy Tên đăng nhập.
+  final VoidCallback onCopyUsername;
+
+  /// Copy Mật khẩu gốc (kể cả khi đang ẩn).
+  final VoidCallback onCopyPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -135,16 +147,31 @@ class CardTile extends StatelessWidget {
           const _Hairline(),
           _FieldRow(
             label: l10n.cardFieldUsername,
+            trailing: _CopyButton(
+              key: const ValueKey('card.copyUsername'),
+              label: l10n.copy,
+              onPressed: onCopyUsername,
+            ),
             child: Text(card.username, style: valueStyle),
           ),
           const _Hairline(),
           _FieldRow(
             label: l10n.cardFieldPassword,
-            trailing: _RevealButton(
-              revealed: revealed,
-              revealLabel: l10n.pwReveal,
-              hideLabel: l10n.pwHide,
-              onPressed: onToggleReveal,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _RevealButton(
+                  revealed: revealed,
+                  revealLabel: l10n.pwReveal,
+                  hideLabel: l10n.pwHide,
+                  onPressed: onToggleReveal,
+                ),
+                _CopyButton(
+                  key: const ValueKey('card.copyPassword'),
+                  label: l10n.copy,
+                  onPressed: onCopyPassword,
+                ),
+              ],
             ),
             child: revealed
                 ? SecretText.password(card.password)
@@ -258,6 +285,36 @@ class _RevealButton extends StatelessWidget {
         onPressed: onPressed,
         child: Icon(
           revealed ? CupertinoIcons.eye_slash : CupertinoIcons.eye,
+          size: cardIconSize,
+          color: CupertinoDynamicColor.resolve(PakColors.accent, context),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nút Copy của một hàng field: icon `doc_on_doc` [cardIconSize] `accent`,
+/// vùng chạm [PakSpacing.touchIcon]. Node trợ năng riêng (nút, nhãn `copy`).
+class _CopyButton extends StatelessWidget {
+  const _CopyButton({super.key, required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      label: label,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: CupertinoButton(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size.square(PakSpacing.touchIcon),
+        onPressed: onPressed,
+        child: Icon(
+          CupertinoIcons.doc_on_doc,
           size: cardIconSize,
           color: CupertinoDynamicColor.resolve(PakColors.accent, context),
         ),

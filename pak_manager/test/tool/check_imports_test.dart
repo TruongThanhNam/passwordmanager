@@ -258,6 +258,37 @@ final c = NetworkAssetBundle(Uri());
       ]);
     });
 
+    test('ad17_clipboard_set_data_is_reported_anywhere_in_lib', () {
+      const source = '''
+import 'package:flutter/services.dart' as services;
+import 'package:cupertino_ui/cupertino_ui.dart';
+void a() => Clipboard.setData(const ClipboardData(text: 'x'));
+void b() => services.Clipboard
+    . setData(const services.ClipboardData(text: 'x'));
+''';
+      for (final path in [
+        'lib/features/a.dart',
+        'lib/services/a.dart',
+        'lib/platform/a.dart',
+        'lib/main.dart',
+      ]) {
+        final violations = checkSource(path, source);
+        expect(_locations(violations), ['$path:3', '$path:4'], reason: path);
+        expect(violations.first.reason, contains('ClipboardService (AD-17)'));
+      }
+    });
+
+    test('ad17_clipboard_set_data_in_comment_or_string_is_ignored', () {
+      const source = '''
+import 'package:cupertino_ui/cupertino_ui.dart';
+// Không dùng Clipboard.setData.
+const method = 'Clipboard.setData';
+void a() => Clipboard.getData('text/plain');
+void b() => MyClipboard.setDataX();
+''';
+      expect(checkSource('lib/features/a.dart', source), isEmpty);
+    });
+
     test('ad02_features_cannot_import_plugin_or_crypto_packages', () {
       const source = '''
 import 'package:cupertino_ui/cupertino_ui.dart';

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,7 +22,9 @@ import 'package:pak_manager/features/shared/secret_field.dart';
 import 'package:pak_manager/features/shared/session_gate.dart';
 import 'package:pak_manager/main.dart' as app;
 import 'package:pak_manager/platform/platform_api.g.dart';
+import 'package:pak_manager/services/clipboard_service.dart';
 import 'package:pak_manager/services/storage_bootstrap.dart';
+import 'package:pak_manager/services/wipe_coordinator.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import 'support/account_fakes.dart' show fakeSession;
@@ -42,6 +45,7 @@ void main() {
       fileSync: RecordingFileSync(),
       systemInfo: FakeSystemInfo(35),
       clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
       releaseMode: kReleaseMode,
     );
     await tester.pump();
@@ -572,6 +576,7 @@ void main() {
       fileSync: RecordingFileSync(),
       systemInfo: FakeSystemInfo(35),
       clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
       releaseMode: false,
     );
     await tester.pump();
@@ -599,6 +604,7 @@ void main() {
       fileSync: RecordingFileSync(),
       systemInfo: FakeSystemInfo(35),
       clock: clock,
+      clipboard: FakeClipboardPort(),
       releaseMode: false,
     );
     await tester.pump();
@@ -621,6 +627,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HomeShell), findsNothing);
     expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('fr12_ad09_run_pak_app_wires_clipboard_into_lock_and_wipe', (
+    tester,
+  ) async {
+    final sandbox = Directory.systemTemp.createTempSync('pak_main_clip_');
+    addTearDown(() => sandbox.deleteSync(recursive: true));
+    // `clipboardMin` khác mặc định, để thấy hạn lấy từ cài đặt hiện tại.
+    final sep = Platform.pathSeparator;
+    Directory('${sandbox.path}${sep}pak').createSync();
+    File('${sandbox.path}${sep}pak${sep}settings').writeAsBytesSync(
+      SettingsCodec.encode(Settings.defaults.copyWith(clipboardMin: 1)),
+    );
+    final directories = PendingDirectory()..completer.complete(sandbox.path);
+    final port = FakeClipboardPort();
+    final clock = FakeClock();
+    app.runPakApp(
+      StorageBootstrap(directories: directories, backup: RecordingBackup()),
+      fileSync: RecordingFileSync(),
+      systemInfo: FakeSystemInfo(35),
+      clock: clock,
+      clipboard: port,
+      releaseMode: false,
+    );
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      if (find.byType(CupertinoApp).evaluate().isNotEmpty) {
+        break;
+      }
+    }
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PakApp)),
+    );
+    final clipboard = container.read(clipboardServiceProvider);
+    if (!_sodiumAvailable()) {
+      // Thiếu libsodium: fail closed, không có phiên nào để copy.
+      expect(clipboard, isNull);
+      return;
+    }
+    expect(clipboard, isNotNull);
+
+    // Khóa ở tiền cảnh gọi `clearIfOurs` của cùng service.
+    final gate = tester.state<SessionGateState>(find.byType(SessionGate));
+    gate.controller.enter(fakeSession());
+    await tester.pumpAndSettle();
+    expect(await clipboard!.copy('Fake-Pass-1'), isA<Copied>());
+    // Hạn lấy từ `clipboardMin` của cài đặt đã nạp (1 phút).
+    expect(port.copies.single.expireMs, 60000);
+    await gate.controller.lock();
+    await tester.pumpAndSettle();
+    expect(port.clears, [port.copies.single.nonce]);
+
+    // Xóa dữ liệu gọi `clearIfOurs` ở bước clipboard.
+    expect(await clipboard.copy('Fake-Pass-2'), isA<Copied>());
+    final service = container.read(accountServiceProvider)!;
+    // I/O thật xen kẽ việc trong FakeAsync: chờ async thật rồi pump.
+    WipeResult? wiped;
+    unawaited(service.wipe().then((r) => wiped = r));
+    for (var i = 0; i < 100 && wiped == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(wiped, isA<WipeDone>());
+    expect(port.clears, [port.copies.first.nonce, port.copies.last.nonce]);
   });
 
   testWidgets('nfr08_run_app_waits_for_storage_bootstrap', (tester) async {
@@ -649,6 +724,7 @@ void main() {
       fileSync: fileSync,
       systemInfo: FakeSystemInfo(35),
       clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
       releaseMode: false,
     );
     await tester.pump();
@@ -682,6 +758,7 @@ void main() {
       fileSync: RecordingFileSync(),
       systemInfo: FakeSystemInfo(27),
       clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
       releaseMode: false,
     );
     await tester.pump();
@@ -696,6 +773,7 @@ void main() {
         error: PlatformException(code: 'unavailable'),
       ),
       clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
       releaseMode: false,
     );
     await tester.pump();

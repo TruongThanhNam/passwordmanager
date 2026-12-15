@@ -391,6 +391,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Discard'**
   String get discardDiscard;
+
+  /// copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copy;
+
+  /// toast.copied: S28 toast after any Copy (~1.5 s, then fades; not tappable).
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get toastCopied;
 }
 
 class _AppLocalizationsDelegate

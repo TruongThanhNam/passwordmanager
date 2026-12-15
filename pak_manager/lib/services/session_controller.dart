@@ -19,9 +19,11 @@ Future<void> _noop() async {}
 /// epoch của cây UI.
 ///
 /// Trình tự khóa: [flushDraft] → chặn hàng đợi → [awaitPendingWrites] →
-/// [cancelUnstarted] → chờ [VaultSession.idle] → [VaultSession.lock] →
+/// [cancelUnstarted] → chờ [VaultSession.idle] → [VaultSession.lock] → báo
+/// listener (gate gỡ cây phiên ngay, không chờ hook clipboard) →
 /// [clearClipboardIfOurs] (chỉ khi khóa ở tiền cảnh) → epoch++ → báo
-/// listener. Bước nào chưa có tính năng thì hook rỗng (Epic 3/5/6 lấp).
+/// listener lần nữa. Bước nào chưa có tính năng thì hook rỗng (Epic 5/6
+/// lấp).
 ///
 /// Tự khóa (FR-14/15, AD-8): hạn phiên = mốc [enter] + `sessionMin`, hạn
 /// nền = mốc [enteredBackground] + `autolockMin`, cả hai đo bằng
@@ -154,8 +156,11 @@ final class SessionController {
     if (!isCurrent(epoch) || gen != _backgroundGen || _session == null) {
       return;
     }
-    _backgroundAt = now;
-    _autolockMs = autolockMin * Duration.millisecondsPerMinute;
+    // Giữ mốc nền sớm nhất mà `resumed` chưa xóa: gate bỏ `evaluate` của
+    // lần `resumed` bị lần vào nền sau chen vào (lúc còn chờ clipboard), nên
+    // mốc cũ vẫn là mốc đúng; ghi đè sẽ lùi hạn autolock đã qua.
+    _backgroundAt ??= now;
+    _autolockMs ??= autolockMin * Duration.millisecondsPerMinute;
     _schedule(now);
   }
 
@@ -299,6 +304,10 @@ final class SessionController {
       if (identical(_session, session)) {
         _session = null;
         _resetTiming();
+        // Báo ngay để gate thay cây phiên bằng cây đăng nhập trong lúc hook
+        // clipboard còn chạy. `enter` đã chen vào thì nó đã báo cho phiên
+        // mới; báo nữa sẽ dựng lại cây của phiên mới.
+        _notify();
       }
       if (foreground) {
         await _guard(clearClipboardIfOurs);

@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-02-2026 16:41
-last_updated: 12-08-2026 23:21
+last_updated: 12-16-2026 00:11
 project: passwordmanager
 project_key: NOKEY
 tracking_system: file-system
@@ -65,7 +65,7 @@ development_status:
   epic-3: in-progress
   3-1-tạo-card-mới-và-xem-danh-sách-card: done
   3-2-ẩn-hiện-mật-khẩu-và-đọc-ghi-chú-trên-card: done
-  3-3-copy-tên-đăng-nhập-và-mật-khẩu-với-clipboard-tự-xóa: backlog
+  3-3-copy-tên-đăng-nhập-và-mật-khẩu-với-clipboard-tự-xóa: review
   3-4-tìm-card-theo-tiêu-đề: backlog
   3-5-sửa-và-xóa-card: backlog
   3-6-bản-nháp-tự-lưu-và-khôi-phục-sau-khi-khóa: backlog
@@ -246,7 +246,10 @@ action_items:
     action: "Epic 3 nối hook clearClipboard của WipeCoordinator khi dựng ClipboardService;
       nối invalidateSession khi có lối xóa từ trong phiên"
     owner: "dev (Amelia)"
-    status: open
+    # done phần clipboard (story 3.3: main.dart nối ClipboardService.clearIfOurs
+    # vào WipeCoordinator). invalidateSession chỉ nối khi có lối xóa từ trong
+    # phiên, không thuộc Epic 3.
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-22-chờ-ci-run-45024503357-xanh-cho-pr-26-ch"
     epic: 2

@@ -114,7 +114,8 @@ final class WipeCoordinator {
   /// nên main.dart không nối; story sau nối khi có.
   final FutureOr<void> Function()? _invalidateSession;
 
-  /// Hook xóa clipboard nếu còn giữ giá trị app đã copy (Epic 3 nối).
+  /// Hook xóa clipboard nếu clipboard còn là lần copy của app
+  /// (`ClipboardService.clearIfOurs`, nối ở `main.dart`).
   final FutureOr<void> Function()? _clearClipboard;
 
   final void Function(WipeStep step)? _onStep;

@@ -15,6 +15,7 @@ import 'package:pak_manager/features/shared/pak_app.dart';
 import 'package:pak_manager/features/shared/pak_buttons.dart';
 import 'package:pak_manager/features/shared/providers.dart';
 import 'package:pak_manager/services/account_service.dart';
+import 'package:pak_manager/services/clipboard_service.dart';
 import 'package:pak_manager/services/session_controller.dart';
 import 'package:pak_manager/services/settings_store.dart';
 import 'package:pak_manager/services/vault_session.dart';
@@ -165,7 +166,8 @@ final class FakeAccountService implements AccountService {
 final sharedEstimator = StrengthEstimator();
 
 /// Dựng app thật (`PakApp` → `SessionGate`) với provider giả. Mặc định: tiếng
-/// Việt, sáng, chưa có tài khoản, luật với blocklist rỗng.
+/// Việt, sáng, chưa có tài khoản, luật với blocklist rỗng, không có
+/// [ClipboardService].
 Future<void> pumpGateApp(
   WidgetTester tester, {
   BootstrapResult bootstrap = const BootstrapNoAccount(),
@@ -175,6 +177,7 @@ Future<void> pumpGateApp(
   AppLanguage language = AppLanguage.vi,
   Appearance appearance = Appearance.light,
   SessionController Function()? controllerFactory,
+  ClipboardService? clipboard,
 }) async {
   final store = SettingsStore.inMemory(
     Settings.defaults.copyWith(language: language, appearance: appearance),
@@ -191,6 +194,7 @@ Future<void> pumpGateApp(
         bootstrapResultProvider.overrideWithValue(bootstrap),
         if (controllerFactory != null)
           sessionControllerFactoryProvider.overrideWithValue(controllerFactory),
+        clipboardServiceProvider.overrideWithValue(clipboard),
       ],
       child: PakApp(settings: store, androidSdkInt: 35),
     ),

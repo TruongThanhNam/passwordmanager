@@ -48,5 +48,7 @@
   "cardSaveFailed": "Không lưu được card. Hãy thử lại.",
   "discardTitle": "Bỏ thay đổi?",
   "discardKeepEditing": "Tiếp tục sửa",
-  "discardDiscard": "Bỏ thay đổi"
+  "discardDiscard": "Bỏ thay đổi",
+  "copy": "Copy",
+  "toastCopied": "Đã copy"
 }

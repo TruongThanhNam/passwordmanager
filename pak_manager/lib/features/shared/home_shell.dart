@@ -7,6 +7,7 @@ import 'content_column.dart';
 import 'icons/tab_icons.dart';
 import 'theme/pak_colors.dart';
 import 'theme/pak_spacing.dart';
+import 'toast_host.dart';
 
 /// Chiều cao tab bar, không tính home indicator (UX-DR29).
 const double pakTabBarHeight = PakSpacing.toolbarHeight;
@@ -14,7 +15,8 @@ const double pakTabBarHeight = PakSpacing.toolbarHeight;
 /// Cây UI sau đăng nhập (AD-23, FR-45): navigator gốc của phiên (nơi
 /// `ModalPresenter` mở mọi sheet/dialog) chứa `CupertinoTabScaffold`
 /// 3 tab, mỗi tab một `CupertinoTabView` (navigator riêng). Tab mặc định là
-/// Quản lý mật khẩu.
+/// Quản lý mật khẩu. [ToastHost] bọc navigator gốc nên toast nằm trên mọi
+/// route, kể cả sheet.
 ///
 /// `SessionGate` bọc cây này trong `KeyedSubtree` theo epoch: khóa = thay cả
 /// cây, mọi state của phiên bị gỡ.
@@ -39,11 +41,14 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Navigator(
-      key: widget.navigatorKey,
-      onGenerateRoute: (settings) => PageRouteBuilder<void>(
-        settings: settings,
-        pageBuilder: (context, _, _) => _TabShell(controller: _tabs),
+    return ToastHost(
+      tabBarHeight: pakTabBarHeight,
+      child: Navigator(
+        key: widget.navigatorKey,
+        onGenerateRoute: (settings) => PageRouteBuilder<void>(
+          settings: settings,
+          pageBuilder: (context, _, _) => _TabShell(controller: _tabs),
+        ),
       ),
     );
   }

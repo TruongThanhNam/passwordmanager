@@ -10,6 +10,7 @@ import 'package:pak_manager/core/io/atomic_file_writer.dart';
 import 'package:pak_manager/core/io/pak_paths.dart';
 import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/services/account_service.dart';
+import 'package:pak_manager/services/clipboard_service.dart';
 import 'package:pak_manager/services/lockout_guard.dart';
 import 'package:pak_manager/services/settings_store.dart';
 import 'package:pak_manager/services/wipe_coordinator.dart';
@@ -227,6 +228,33 @@ void main() {
       expectClean();
       expect(r.guard.state, GuardState.initial);
       expect(r.settings.current.lastExportAt, isNull);
+    });
+
+    test('fr12_ad21_clipboard_step_clears_if_ours_via_service', () async {
+      seed();
+      final port = FakeClipboardPort();
+      final clipboard = ClipboardService(
+        port,
+        clock,
+        CountingRandom(),
+        timerFactory: FakeTimers().create,
+      );
+      expect(await clipboard.copy('Fake-Pass-1'), isA<Copied>());
+      final nonce = port.copies.single.nonce;
+      final clearsAtStep = <WipeStep, int>{};
+      final r = await rig(
+        clearClipboard: clipboard.clearIfOurs,
+        onStep: (step) => clearsAtStep[step] = port.clears.length,
+      );
+      await r.guard.load();
+
+      expect(await r.coordinator.run(), isA<WipeDone>());
+
+      // Gọi đúng ở bước clearClipboard, bất kể hạn (chưa tới 3 phút).
+      expect(clearsAtStep[WipeStep.clearLastExport], 0);
+      expect(clearsAtStep[WipeStep.clearClipboard], 1);
+      expect(port.clears, [nonce]);
+      expect(port.content, isNull);
     });
 
     test('ad21_run_is_idempotent_on_clean_and_repeated_runs', () async {

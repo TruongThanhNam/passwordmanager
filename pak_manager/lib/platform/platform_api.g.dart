@@ -200,4 +200,53 @@ class PlatformApi {
     ;
     return pigeonVar_replyValue! as bool;
   }
+
+  /// Ghi [value] vào clipboard, gắn nhãn [nonce] của lần copy (AD-17).
+  /// [expireMs] là thời gian sống (ms) tính từ lúc ghi.
+  /// iOS: `setItems` với `localOnly` (không Universal Clipboard) và
+  /// `expirationDate` = bây giờ + [expireMs]; nhớ [nonce] và `changeCount`
+  /// sau khi ghi. Android: nhãn `ClipDescription` = [nonce], gắn cờ
+  /// `android.content.extra.IS_SENSITIVE` ở mọi API level (OS che bản xem
+  /// trước từ API 33); [expireMs] không dùng. Không log [value].
+  Future<void> clipboardCopy(String value, String nonce, int expireMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.pak_manager.PlatformApi.clipboardCopy$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[value, nonce, expireMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
+  /// Xóa clipboard nếu nó vẫn là lần copy mang [nonce]; kiểm và xóa trong
+  /// cùng một lời gọi. Trả `true` khi đã xóa. Không đọc nội dung clip.
+  /// iOS: so [nonce] với nonce đã nhớ và `changeCount` hiện tại với số đã
+  /// nhớ. Android: so nhãn của `getPrimaryClipDescription()`; xóa bằng
+  /// `clearPrimaryClip` (API ≥ 28) hoặc clip rỗng (API 24–27).
+  Future<bool> clipboardClearIfOurs(String nonce) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.pak_manager.PlatformApi.clipboardClearIfOurs$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[nonce]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as bool;
+  }
 }

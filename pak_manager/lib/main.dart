@@ -12,6 +12,7 @@ import 'core/io/pak_paths.dart';
 import 'core/policy/blocklist_filter.dart';
 import 'core/policy/password_policy.dart';
 import 'core/policy/strength_estimator.dart';
+import 'core/ports/clipboard_port.dart';
 import 'core/ports/clock_port.dart';
 import 'core/ports/file_sync_port.dart';
 import 'core/ports/system_info_port.dart';
@@ -22,6 +23,7 @@ import 'features/shared/providers.dart';
 import 'platform/path_provider_directory.dart';
 import 'platform/pigeon_ports.dart';
 import 'services/account_service.dart';
+import 'services/clipboard_service.dart';
 import 'services/lockout_guard.dart';
 import 'services/session_controller.dart';
 import 'services/settings_store.dart';
@@ -40,6 +42,7 @@ void main() {
     fileSync: ports,
     systemInfo: ports,
     clock: ports,
+    clipboard: ports,
     releaseMode: kReleaseMode,
   );
 }
@@ -48,16 +51,18 @@ void main() {
 ///
 /// Thứ tự: edge-to-edge → khóa hướng màn hình → khởi động lưu trữ (AD-11) →
 /// nạp `settings` trước frame đầu (AD-13) → nối tài khoản (Sodium, blocklist,
-/// `AccountService.bootstrap`) → đọc API Android → `runApp`. Không bước nào
-/// ném ra trước `runApp`: lưu trữ lỗi thì `settings` chỉ ở RAM với giá trị
-/// mặc định; lưu trữ, Sodium hoặc blocklist lỗi thì `SessionGate` nhận
-/// `BootstrapUnavailable` (fail closed, không đọc/ghi vault); không đọc được
-/// API Android thì dùng `0` (style an toàn nhất).
+/// `ClipboardService`, `AccountService.bootstrap`) → đọc API Android →
+/// `runApp`. Không bước nào ném ra trước `runApp`: lưu trữ lỗi thì
+/// `settings` chỉ ở RAM với giá trị mặc định; lưu trữ, Sodium hoặc
+/// blocklist lỗi thì `SessionGate` nhận `BootstrapUnavailable` (fail closed,
+/// không đọc/ghi vault); không đọc được API Android thì dùng `0` (style an
+/// toàn nhất).
 void runPakApp(
   StorageBootstrap storage, {
   required FileSyncPort fileSync,
   required SystemInfoPort systemInfo,
   required ClockPort clock,
+  required ClipboardPort clipboard,
   required bool releaseMode,
 }) {
   runWithErrorPolicy(() async {
@@ -89,6 +94,7 @@ void runPakApp(
         writer: writer,
         fileSync: fileSync,
         clock: clock,
+        clipboard: clipboard,
         settings: settings,
       ),
       StorageUnavailable() => const _AccountWiring.unavailable(),
@@ -102,10 +108,16 @@ void runPakApp(
           if (account.estimator case final estimator?)
             strengthEstimatorProvider.overrideWithValue(estimator),
           bootstrapResultProvider.overrideWithValue(account.bootstrap),
+          clipboardServiceProvider.overrideWithValue(account.clipboard),
           // Tự khóa (FR-14/15): hạn chụp từ cài đặt hiện tại mỗi lần đếm.
+          // Khóa ở tiền cảnh xóa clipboard nếu còn của app (AD-9).
           sessionControllerFactoryProvider.overrideWithValue(
-            () =>
-                SessionController(clock: clock, limits: () => settings.current),
+            () => SessionController(
+              clock: clock,
+              limits: () => settings.current,
+              clearClipboardIfOurs:
+                  account.clipboard?.clearIfOurs ?? _noClipboard,
+            ),
           ),
         ],
         child: PakApp(settings: settings, androidSdkInt: androidSdkInt),
@@ -121,6 +133,7 @@ final class _AccountWiring {
     required this.policy,
     required this.estimator,
     required this.bootstrap,
+    required this.clipboard,
   });
 
   /// Fail closed: không có dịch vụ, không có luật, không đọc/ghi vault.
@@ -128,9 +141,11 @@ final class _AccountWiring {
     : service = null,
       policy = null,
       estimator = null,
-      bootstrap = const BootstrapUnavailable();
+      bootstrap = const BootstrapUnavailable(),
+      clipboard = null;
 
   final AccountService? service;
+  final ClipboardService? clipboard;
   final PasswordPolicy? policy;
   final StrengthEstimator? estimator;
   final BootstrapResult bootstrap;
@@ -138,8 +153,10 @@ final class _AccountWiring {
 
 /// Nối `AccountService` khi lưu trữ đã sẵn sàng: khởi tạo Sodium, nạp
 /// blocklist, dựng `StrengthEstimator` (làm nóng từ điển) và `LockoutGuard`
-/// (đo thời gian chờ bằng [clock]) và `WipeCoordinator` (xóa ngày export gần
-/// nhất qua [settings]) rồi chạy `bootstrap()` (kiểm `vault/header`
+/// (đo thời gian chờ bằng [clock]), `ClipboardService` (nonce từ Sodium, hạn
+/// đo bằng [clock], `clipboardMin` từ [settings]) và `WipeCoordinator` (xóa
+/// ngày export gần nhất qua [settings], xóa clipboard qua `ClipboardService`)
+/// rồi chạy `bootstrap()` (kiểm `vault/header`
 /// và nạp `guard` 4 KiB, nên không cần màn chờ, UX-DR30; xóa dở dang thì
 /// trả `BootstrapWiping` để S5 xóa nốt).
 /// Sodium hoặc blocklist lỗi → [_AccountWiring.unavailable]. Không ném.
@@ -148,6 +165,7 @@ Future<_AccountWiring> _wireAccount(
   required AtomicFileWriter writer,
   required FileSyncPort fileSync,
   required ClockPort clock,
+  required ClipboardPort clipboard,
   required SettingsStore settings,
 }) async {
   final SodiumSumo sodium;
@@ -185,9 +203,16 @@ Future<_AccountWiring> _wireAccount(
   } on Object {
     return const _AccountWiring.unavailable();
   }
+  final random = SodiumRandomSource(sodium);
+  final clipboardService = ClipboardService(
+    clipboard,
+    clock,
+    random,
+    limits: () => settings.current,
+  );
   final service = AccountService(
     sodium: sodium,
-    random: SodiumRandomSource(sodium),
+    random: random,
     writer: writer,
     fileSync: fileSync,
     paths: paths,
@@ -197,6 +222,7 @@ Future<_AccountWiring> _wireAccount(
       guard: guard,
       settings: settings,
       fileSync: fileSync,
+      clearClipboard: clipboardService.clearIfOurs,
     ),
   );
   final bootstrap = await service.bootstrap();
@@ -208,8 +234,12 @@ Future<_AccountWiring> _wireAccount(
     policy: PasswordPolicy(blocklist),
     estimator: estimator,
     bootstrap: bootstrap,
+    clipboard: clipboardService,
   );
 }
+
+/// Hook clipboard rỗng khi không có `ClipboardService` (không có phiên nào).
+Future<void> _noClipboard() async {}
 
 Future<int> _readAndroidSdkInt(SystemInfoPort systemInfo) async {
   try {

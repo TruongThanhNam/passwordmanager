@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/policy/password_policy.dart';
 import '../../core/policy/strength_estimator.dart';
 import '../../services/account_service.dart';
+import '../../services/clipboard_service.dart';
 import '../../services/session_controller.dart';
 import '../../services/vault_session.dart';
 
@@ -12,6 +13,10 @@ import '../../services/vault_session.dart';
 
 /// Dịch vụ tài khoản; `null` khi lưu trữ hoặc Sodium không dùng được.
 final accountServiceProvider = Provider<AccountService?>((ref) => null);
+
+/// Lối duy nhất ghi clipboard (AD-17); `null` khi lưu trữ hoặc Sodium không
+/// dùng được (khi đó cũng không có phiên nào để copy).
+final clipboardServiceProvider = Provider<ClipboardService?>((ref) => null);
 
 /// Luật mật khẩu chính; `null` khi `assets/blocklist.bloom` không đọc được
 /// (không bao giờ âm thầm bỏ luật "phổ biến").
