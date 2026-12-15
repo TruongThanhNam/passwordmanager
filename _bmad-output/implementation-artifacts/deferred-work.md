@@ -138,7 +138,7 @@
 - id: DW-1.8-1
   summary: Cửa sổ giữa `session.lock()` và `_notify()` trong `SessionController._runLock` (trong lúc await `clearClipboardIfOurs`): HomeShell vẫn hiện với phiên đã khóa, nhánh reset navigator key `_lastInSession` trong `SessionGate` chưa có test. Khi có hook clipboard thật (Epic 3/5/6): cho phép inject hook vào gate, viết test lock với hook chậm + pump một frame.
   note: phần mất giới hạn phiên và lock của phiên mới bị gộp vào lock cũ đã sửa theo action item `epic-1-retro-item-7` (SHA fe4bcb9, CI run 45027723303; `session_controller.dart`: `_runLock` không tăng epoch khi `enter` đã chen vào; `lock()` không trả `Future` của phiên cũ cho phiên mới; test `fr15_ad09_enter_during_slow_clipboard_keeps_session_limit`, `ad09_lock_of_new_session_not_merged_into_old_lock`, `ad09_enter_during_flush_draft_is_not_disturbed_by_old_lock`). Còn mở: phần UI ở trên (HomeShell còn hiện trong lúc hook chạy, nhánh `_lastInSession` chưa có test), làm khi story 3.3 nối hook clipboard thật.
-  status: done — 2026-12-15 — SHA TODO-3.3 (story 3.3, `spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`): `_runLock` báo listener ngay sau `session.lock()`, trước hook clipboard, nên gate gỡ cây phiên (đổi navigator key qua nhánh `_lastInSession`) mà không chờ hook; `ClipboardService.clearIfOurs` nối vào `SessionController` và `WipeCoordinator` ở `main.dart`. Test `ad09_slow_clipboard_hook_removes_home_shell_in_one_frame`, `ad09_lock_notifies_before_slow_clipboard_hook`.
+  status: done — 2026-12-15 — SHA c29d0ea (story 3.3, `spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`): `_runLock` báo listener ngay sau `session.lock()`, trước hook clipboard, nên gate gỡ cây phiên (đổi navigator key qua nhánh `_lastInSession`) mà không chờ hook; `ClipboardService.clearIfOurs` nối vào `SessionController` và `WipeCoordinator` ở `main.dart`. Test `ad09_slow_clipboard_hook_removes_home_shell_in_one_frame`, `ad09_lock_notifies_before_slow_clipboard_hook`.
 
 ## Deferred from: code review of spec-1-9-tu-khoa-khi-chay-nen-va-gioi-han-phien.md (2026-11-10)
 
@@ -345,7 +345,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: `epic-3-context.md` (mục Cross-Story Dependencies) vẫn ghi `DW-2.3-1`, `DW-2.3-2`, `DW-2.5-2` là việc còn mở trước khi ghi `cards` thật, dù story 3.1 đã đóng; story sau đọc context có thể làm lại.
   evidence: Low, có thật (review story 3.1 vòng 2, blind-hunter). Cập nhật khi biên dịch lại epic context, hoặc sửa tay đoạn đó.
-  status: done — 2026-12-15 — SHA TODO-3.3 (story 3.3): `epic-3-context.md` biên dịch lại, mục Cross-Story Dependencies ghi `DW-2.3-1`, `DW-2.3-2`, phần `cards` của `DW-2.5-2` vào "Đã đóng, không làm lại".
+  status: done — 2026-12-15 — SHA c29d0ea (story 3.3): `epic-3-context.md` biên dịch lại, mục Cross-Story Dependencies ghi `DW-2.3-1`, `DW-2.3-2`, phần `cards` của `DW-2.5-2` vào "Đã đóng, không làm lại".
 - id: DW-3.1-8
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: EXPERIENCE.md ghi nguồn `card.saveFailed` là `memlog` và `login.retry` là `[A]` ("đã ghi memlog"), nhưng `.memlog.md` không có mục nào cho hai chuỗi này; bản EN của `card.saveFailed` cũng phải là `[A]` theo chú giải.
