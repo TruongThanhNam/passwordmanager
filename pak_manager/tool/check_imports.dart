@@ -1,4 +1,4 @@
-// Kiểm luật import và API cấm trong lib/ (AD-1, AD-2, AD-12, AD-16).
+// Kiểm luật import và API cấm trong lib/ (AD-1, AD-2, AD-12, AD-16, AD-17).
 //
 // Dart thuần, không dependency. Chạy trong pak_manager/:
 //   dart run tool/check_imports.dart [root]
@@ -97,6 +97,21 @@ List<Violation> checkSource(String relPath, String source) {
     );
   }
 
+  // Ghi clipboard chỉ qua ClipboardService (AD-17); không cần import gì
+  // ngoài cupertino_ui/services nên dò ở mọi file.
+  for (final match in _clipboardWriteToken.allMatches(views.codeOnly)) {
+    if (inDirective(match)) {
+      continue;
+    }
+    violations.add(
+      Violation(
+        path,
+        _lineOf(lineStarts, match.start),
+        'cấm Clipboard.setData, ghi clipboard qua ClipboardService (AD-17)',
+      ),
+    );
+  }
+
   violations.sort((a, b) => a.line.compareTo(b.line));
   return violations;
 }
@@ -179,6 +194,10 @@ final _apiToken = RegExp(
 
 final _flutterNetworkToken = RegExp(
   r'(?<![\w$])(NetworkImage|NetworkAssetBundle|Image\s*\.\s*network)(?![\w$])',
+);
+
+final _clipboardWriteToken = RegExp(
+  r'(?<![\w$])Clipboard\s*\.\s*setData(?![\w$])',
 );
 
 String? _checkUri(String path, String uri) {

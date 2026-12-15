@@ -118,6 +118,20 @@ protocol PlatformApi {
   /// cache). Android trả `false` (không có cờ tương ứng, manifest lo backup).
   /// Dùng cho integration test (AD-11, AD-14).
   func isExcludedFromBackup(dirPath: String) throws -> Bool
+  /// Ghi [value] vào clipboard, gắn nhãn [nonce] của lần copy (AD-17).
+  /// [expireMs] là thời gian sống (ms) tính từ lúc ghi.
+  /// iOS: `setItems` với `localOnly` (không Universal Clipboard) và
+  /// `expirationDate` = bây giờ + [expireMs]; nhớ [nonce] và `changeCount`
+  /// sau khi ghi. Android: nhãn `ClipDescription` = [nonce], gắn cờ
+  /// `android.content.extra.IS_SENSITIVE` ở mọi API level (OS che bản xem
+  /// trước từ API 33); [expireMs] không dùng. Không log [value].
+  func clipboardCopy(value: String, nonce: String, expireMs: Int64) throws
+  /// Xóa clipboard nếu nó vẫn là lần copy mang [nonce]; kiểm và xóa trong
+  /// cùng một lời gọi. Trả `true` khi đã xóa. Không đọc nội dung clip.
+  /// iOS: so [nonce] với nonce đã nhớ và `changeCount` hiện tại với số đã
+  /// nhớ. Android: so nhãn của `getPrimaryClipDescription()`; xóa bằng
+  /// `clearPrimaryClip` (API ≥ 28) hoặc clip rỗng (API 24–27).
+  func clipboardClearIfOurs(nonce: String) throws -> Bool
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -224,6 +238,50 @@ class PlatformApiSetup {
       }
     } else {
       isExcludedFromBackupChannel.setMessageHandler(nil)
+    }
+    /// Ghi [value] vào clipboard, gắn nhãn [nonce] của lần copy (AD-17).
+    /// [expireMs] là thời gian sống (ms) tính từ lúc ghi.
+    /// iOS: `setItems` với `localOnly` (không Universal Clipboard) và
+    /// `expirationDate` = bây giờ + [expireMs]; nhớ [nonce] và `changeCount`
+    /// sau khi ghi. Android: nhãn `ClipDescription` = [nonce], gắn cờ
+    /// `android.content.extra.IS_SENSITIVE` ở mọi API level (OS che bản xem
+    /// trước từ API 33); [expireMs] không dùng. Không log [value].
+    let clipboardCopyChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pak_manager.PlatformApi.clipboardCopy\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      clipboardCopyChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let valueArg = args[0] as! String
+        let nonceArg = args[1] as! String
+        let expireMsArg = args[2] as! Int64
+        do {
+          try api.clipboardCopy(value: valueArg, nonce: nonceArg, expireMs: expireMsArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      clipboardCopyChannel.setMessageHandler(nil)
+    }
+    /// Xóa clipboard nếu nó vẫn là lần copy mang [nonce]; kiểm và xóa trong
+    /// cùng một lời gọi. Trả `true` khi đã xóa. Không đọc nội dung clip.
+    /// iOS: so [nonce] với nonce đã nhớ và `changeCount` hiện tại với số đã
+    /// nhớ. Android: so nhãn của `getPrimaryClipDescription()`; xóa bằng
+    /// `clearPrimaryClip` (API ≥ 28) hoặc clip rỗng (API 24–27).
+    let clipboardClearIfOursChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.pak_manager.PlatformApi.clipboardClearIfOurs\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      clipboardClearIfOursChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let nonceArg = args[0] as! String
+        do {
+          let result = try api.clipboardClearIfOurs(nonce: nonceArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      clipboardClearIfOursChannel.setMessageHandler(nil)
     }
   }
 }

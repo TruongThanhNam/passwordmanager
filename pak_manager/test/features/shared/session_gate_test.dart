@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/model/settings.dart';
+import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:pak_manager/features/auth/create_account_screen.dart';
 import 'package:pak_manager/features/auth/login_screen.dart';
 import 'package:pak_manager/features/auth/wiping_screen.dart';
@@ -11,9 +12,11 @@ import 'package:pak_manager/features/shared/home_shell.dart';
 import 'package:pak_manager/features/shared/icons/tab_icons.dart';
 import 'package:pak_manager/features/shared/pak_buttons.dart';
 import 'package:pak_manager/features/shared/secret_field.dart';
+import 'package:pak_manager/features/shared/secret_text.dart';
 import 'package:pak_manager/features/shared/session_gate.dart';
 import 'package:pak_manager/features/shared/theme/pak_colors.dart';
 import 'package:pak_manager/services/account_service.dart';
+import 'package:pak_manager/services/clipboard_service.dart';
 import 'package:pak_manager/services/session_controller.dart';
 
 import '../../support/account_fakes.dart';
@@ -820,6 +823,284 @@ void main() {
 
       expect(find.byType(WipingScreen), findsOneWidget);
       expect(service.wipeCalls, 1);
+    });
+  });
+
+  group('clipboard trong vòng đời phiên (story 3.3)', () {
+    late FakeClipboardPort port;
+    late FakeClock clipClock;
+    late FakeClock sessionClock;
+    late FakeTimers timers;
+    late ClipboardService clipboard;
+
+    setUp(() {
+      port = FakeClipboardPort();
+      clipClock = FakeClock();
+      sessionClock = FakeClock();
+      timers = FakeTimers();
+      clipboard = ClipboardService(
+        port,
+        clipClock,
+        CountingRandom(),
+        timerFactory: timers.create,
+      );
+    });
+
+    const card = VaultCard(
+      id: 'cccccccc-0000-4000-8000-000000000001',
+      title: 'Thẻ 1',
+      username: 'user1@example.com',
+      password: 'Fake-Pass-1',
+      note: '',
+      createdAt: 1000,
+    );
+
+    /// Vào khung 3 tab với một card; controller dùng [hook] (mặc định
+    /// `clipboard.clearIfOurs`) và đồng hồ phiên riêng.
+    Future<SessionGateState> enter(
+      WidgetTester tester, {
+      LockHook? hook,
+    }) async {
+      usePhoneView(tester);
+      final service = FakeAccountService();
+      await pumpGateApp(
+        tester,
+        service: service,
+        clipboard: clipboard,
+        controllerFactory: () => SessionController(
+          clock: sessionClock,
+          timerFactory: timers.create,
+          clearClipboardIfOurs: hook ?? clipboard.clearIfOurs,
+        ),
+      );
+      await createAndEnterShell(
+        tester,
+        service,
+        fakeSession(null, FakeCardStore(), [card]),
+      );
+      return tester.state<SessionGateState>(find.byType(SessionGate));
+    }
+
+    void toBackground(WidgetTester tester) => tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+
+    void toForeground(WidgetTester tester) => tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+    testWidgets('ad09_slow_clipboard_hook_removes_home_shell_in_one_frame', (
+      tester,
+    ) async {
+      final slow = Completer<void>();
+      final gate = await enter(tester, hook: () => slow.future);
+      await tester.tap(find.byKey(const ValueKey('card.reveal')));
+      await tester.pump();
+      expect(find.byType(SecretText), findsWidgets);
+
+      unawaited(gate.controller.lock());
+      await tester.pump();
+
+      // Hook còn treo, epoch chưa đổi, nhưng cây phiên đã bị gỡ (nhánh
+      // `_lastInSession` của gate đổi navigator key).
+      expect(slow.isCompleted, isFalse);
+      expect(gate.epoch, 1);
+      expect(find.byType(HomeShell), findsNothing);
+      expect(find.byType(SecretText, skipOffstage: false), findsNothing);
+      expect(find.byType(LoginScreen), findsOneWidget);
+
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(gate.epoch, 2);
+      expect(find.byType(HomeShell), findsNothing);
+      expect(
+        tester.widget<LoginScreen>(find.byType(LoginScreen)).hasAccount,
+        isTrue,
+      );
+    });
+
+    testWidgets('fr65_ad09_foreground_lock_clears_clipboard_if_ours', (
+      tester,
+    ) async {
+      await enter(tester);
+      await tester.tap(find.byKey(const ValueKey('card.copyPassword')));
+      await tester.pump();
+      final nonce = port.copies.single.nonce;
+
+      await tester.tap(find.text('Cài đặt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Khóa Vault'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(port.clears, [nonce]);
+      expect(port.content, isNull);
+    });
+
+    testWidgets('fr65_ad09_background_lock_keeps_clipboard_entry', (
+      tester,
+    ) async {
+      final gate = await enter(tester);
+      await tester.tap(find.byKey(const ValueKey('card.copyUsername')));
+      await tester.pump();
+      toBackground(tester);
+      await tester.pump();
+
+      await gate.controller.lock(foreground: false);
+      await tester.pumpAndSettle();
+
+      expect(gate.session, isNull);
+      expect(port.clears, isEmpty);
+      expect(clipboard.hasPending, isTrue);
+      // Lần resume sau đã quá hạn: xóa.
+      clipClock.advance(const Duration(minutes: 3));
+      toForeground(tester);
+      await tester.pumpAndSettle();
+      expect(port.clears, [port.copies.single.nonce]);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('fr65_ad09_resume_clears_clipboard_before_evaluate', (
+      tester,
+    ) async {
+      await enter(tester);
+      await tester.tap(find.byKey(const ValueKey('card.copyPassword')));
+      await tester.pump();
+      toBackground(tester);
+      await tester.pump();
+      expect(
+        timers.active.where((t) => t.duration.inMinutes == 3),
+        hasLength(1),
+      );
+      clipClock.advance(const Duration(minutes: 4));
+      // Chưa hết hạn nền 3 phút: evaluate không khóa.
+      sessionClock.advance(const Duration(minutes: 1));
+      final readsBefore = sessionClock.reads;
+      clipClock.hold = Completer<void>();
+
+      toForeground(tester);
+      await tester.pump();
+      // onResume còn chờ đồng hồ: evaluate chưa chạy.
+      expect(sessionClock.reads, readsBefore);
+      expect(port.clears, isEmpty);
+
+      clipClock.hold!.complete();
+      clipClock.hold = null;
+      await tester.pump();
+
+      expect(port.clears, [port.copies.single.nonce]);
+      expect(sessionClock.reads, greaterThan(readsBefore));
+      expect(find.byType(HomeShell), findsOneWidget);
+    });
+
+    testWidgets('fr65_ad09_resume_clipboard_errors_still_evaluate', (
+      tester,
+    ) async {
+      await enter(tester);
+      await tester.tap(find.byKey(const ValueKey('card.copyPassword')));
+      await tester.pump();
+      toBackground(tester);
+      await tester.pump();
+      clipClock.error = StateError('clock lỗi');
+      port.clearError = StateError('native lỗi');
+      // Quá hạn nền 3 phút: evaluate phải khóa.
+      sessionClock.advance(const Duration(minutes: 3));
+
+      toForeground(tester);
+      await tester.pumpAndSettle();
+
+      expect(port.clears, [port.copies.single.nonce]);
+      expect(find.byType(HomeShell), findsNothing);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets(
+      'ad09_inactive_cancels_clipboard_timer_resume_clears_when_due',
+      (tester) async {
+        final gate = await enter(tester);
+        await tester.tap(find.byKey(const ValueKey('card.copyPassword')));
+        await tester.pump();
+        final nonce = port.copies.single.nonce;
+        expect(
+          timers.active.where((t) => t.duration == const Duration(minutes: 3)),
+          hasLength(1),
+        );
+
+        // Mất focus (split-screen, thanh thông báo): không kiểm clipboard.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        await tester.pump();
+        expect(
+          timers.active.where((t) => t.duration == const Duration(minutes: 3)),
+          isEmpty,
+        );
+        // Khóa lúc `inactive` (vẫn là tiền cảnh): không gọi native.
+        clipClock.advance(const Duration(minutes: 1));
+        await gate.controller.lock();
+        await tester.pump();
+        expect(port.clears, isEmpty);
+        expect(clipboard.hasPending, isTrue);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(port.clears, [nonce]);
+        expect(port.content, isNull);
+      },
+    );
+
+    testWidgets(
+      'fr15_ad09_background_during_pending_clipboard_resume_keeps_autolock',
+      (tester) async {
+        final gate = await enter(tester);
+        await tester.tap(find.byKey(const ValueKey('card.copyPassword')));
+        await tester.pump();
+        toBackground(tester);
+        await tester.pump();
+        sessionClock.advance(const Duration(minutes: 1));
+        clipClock.hold = Completer<void>();
+
+        // `resumed` còn chờ clipboard thì app vào nền lần nữa.
+        toForeground(tester);
+        await tester.pump();
+        toBackground(tester);
+        await tester.pump();
+        clipClock.hold!.complete();
+        clipClock.hold = null;
+        await tester.pump();
+        expect(gate.session, isNotNull);
+
+        // 3 phút tính từ lần vào nền đầu: hạn autolock không bị lùi.
+        sessionClock.advance(const Duration(minutes: 2));
+        timers.fireAll();
+        await tester.pump();
+        expect(gate.session, isNull);
+        toForeground(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(LoginScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets('fr65_resume_within_deadline_keeps_clipboard_and_rearms', (
+      tester,
+    ) async {
+      await enter(tester);
+      await tester.tap(find.byKey(const ValueKey('card.copyUsername')));
+      await tester.pump();
+      toBackground(tester);
+      await tester.pump();
+      clipClock.advance(const Duration(minutes: 1));
+
+      toForeground(tester);
+      await tester.pumpAndSettle();
+
+      expect(port.clears, isEmpty);
+      expect(
+        timers.active.where((t) => t.duration == const Duration(minutes: 2)),
+        hasLength(1),
+      );
     });
   });
 }

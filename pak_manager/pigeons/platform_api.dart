@@ -1,10 +1,10 @@
-// Nguồn duy nhất của API Pigeon (AD-14). Sinh lại trong pak_manager/:
+// Nguồn duy nhất của API Pigeon (AD-11). Sinh lại trong pak_manager/:
 //   dart run pigeon --input pigeons/platform_api.dart
 // CI chạy lại lệnh trên và fail nếu file sinh ra khác bản đã commit.
 //
 // `@HostApi` đồng bộ, kênh mặc định, không FFI/JNI. Các nhóm: đồng hồ,
-// backup, fsync thư mục, API level Android (style thanh hệ thống), đọc cờ backup (test). Clipboard
-// thêm ở Epic 3.
+// backup, fsync thư mục, API level Android (style thanh hệ thống), đọc cờ
+// backup (test), clipboard (AD-17).
 import 'package:pigeon/pigeon.dart';
 
 @ConfigurePigeon(
@@ -48,4 +48,20 @@ abstract class PlatformApi {
   /// cache). Android trả `false` (không có cờ tương ứng, manifest lo backup).
   /// Dùng cho integration test (AD-11, AD-14).
   bool isExcludedFromBackup(String dirPath);
+
+  /// Ghi [value] vào clipboard, gắn nhãn [nonce] của lần copy (AD-17).
+  /// [expireMs] là thời gian sống (ms) tính từ lúc ghi.
+  /// iOS: `setItems` với `localOnly` (không Universal Clipboard) và
+  /// `expirationDate` = bây giờ + [expireMs]; nhớ [nonce] và `changeCount`
+  /// sau khi ghi. Android: nhãn `ClipDescription` = [nonce], gắn cờ
+  /// `android.content.extra.IS_SENSITIVE` ở mọi API level (OS che bản xem
+  /// trước từ API 33); [expireMs] không dùng. Không log [value].
+  void clipboardCopy(String value, String nonce, int expireMs);
+
+  /// Xóa clipboard nếu nó vẫn là lần copy mang [nonce]; kiểm và xóa trong
+  /// cùng một lời gọi. Trả `true` khi đã xóa. Không đọc nội dung clip.
+  /// iOS: so [nonce] với nonce đã nhớ và `changeCount` hiện tại với số đã
+  /// nhớ. Android: so nhãn của `getPrimaryClipDescription()`; xóa bằng
+  /// `clearPrimaryClip` (API ≥ 28) hoặc clip rỗng (API 24–27).
+  bool clipboardClearIfOurs(String nonce);
 }

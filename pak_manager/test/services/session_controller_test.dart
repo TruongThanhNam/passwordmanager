@@ -77,11 +77,14 @@ void main() {
     await controller.lock();
 
     // idle chờ op xong sau cancelUnstarted, rồi mới lock() trước clipboard.
+    // Listener được báo ngay sau lock() (gate gỡ cây phiên), rồi lần nữa
+    // sau epoch++.
     expect(log, [
       'flushDraft',
       'awaitPendingWrites',
       'cancelUnstarted',
       'op done(locked: false)',
+      'notify(epoch 1)',
       'clearClipboard(locked: true)',
       'notify(epoch 2)',
     ]);
@@ -89,6 +92,23 @@ void main() {
     expect(session.isLocked, isTrue);
     expect(controller.session, isNull);
     expect(controller.epoch, 2);
+  });
+
+  test('ad09_lock_notifies_before_slow_clipboard_hook', () async {
+    final slow = Completer<void>();
+    final c = SessionController(clearClipboardIfOurs: () => slow.future)
+      ..enter(fakeSession());
+    final seen = <(int, bool)>[];
+    c.addListener(() => seen.add((c.epoch, c.session == null)));
+
+    final locking = c.lock();
+    await pumpEventQueue();
+    // Hook còn treo: listener đã biết phiên không còn, epoch chưa đổi.
+    expect(seen, [(1, true)]);
+
+    slow.complete();
+    await locking;
+    expect(seen, [(1, true), (2, true)]);
   });
 
   test('ad09_session_locked_before_clipboard_step', () async {
@@ -308,17 +328,18 @@ void main() {
       final locking = c.lock();
       await pumpEventQueue();
       expect(c.session, isNull, reason: 'phiên cũ đã khóa, hook còn treo');
+      expect(notified, 1, reason: 'báo ngay sau lock(), trước hook clipboard');
       final next = fakeSession();
       c.enter(next);
       final epochAfterEnter = c.epoch;
-      expect(notified, 1);
+      expect(notified, 2);
       slow.complete();
       await locking;
       await pumpEventQueue();
 
       expect(c.session, same(next));
       expect(c.epoch, epochAfterEnter, reason: 'lock cũ không tăng epoch nữa');
-      expect(notified, 1, reason: 'lock cũ không báo lần hai');
+      expect(notified, 2, reason: 'lock cũ không báo thêm cho phiên mới');
       // Hạn phiên của phiên mới phải được đặt: hết 10 phút thì khóa.
       expect(timers.active.single.duration, min * 10);
       clock.advance(min * 10);

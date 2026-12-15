@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/account_service.dart';
+import '../../services/clipboard_service.dart';
 import '../../services/session_controller.dart';
 import '../../services/vault_session.dart';
 import '../auth/create_account_screen.dart';
@@ -12,6 +13,7 @@ import '../auth/wiping_screen.dart';
 import 'home_shell.dart';
 import 'modal_presenter.dart';
 import 'providers.dart';
+import 'toast_host.dart';
 
 /// Cổng phiên (AD-23), đặt trong `CupertinoApp.builder`.
 ///
@@ -58,6 +60,17 @@ class SessionGateState extends ConsumerState<SessionGate>
   /// Bộ trình bày modal của cây phiên hiện tại, gắn với [_navigator]; dựng
   /// lại khi navigator gốc đổi (mỗi epoch).
   ModalPresenter? _presenter;
+
+  /// Bộ điều khiển toast của cây phiên hiện tại; dựng lại cùng [_presenter].
+  ToastController? _toast;
+
+  /// Lối ghi clipboard (AD-17), đọc một lần trong `initState`; `null` khi
+  /// app không có dữ liệu dùng được.
+  ClipboardService? _clipboard;
+
+  /// Tăng mỗi lần vào nền, để `resumed` cũ (còn chờ clipboard) không gọi
+  /// `evaluate(resumed: true)` sau khi app đã vào nền lần nữa.
+  int _backgroundGen = 0;
 
   /// Tăng mỗi lần đổi cây (vào phiên qua tạo/đăng nhập, khóa).
   int get epoch => _controller.epoch;
@@ -124,6 +137,7 @@ class SessionGateState extends ConsumerState<SessionGate>
     WidgetsBinding.instance.addObserver(this);
     _bootstrap = ref.read(bootstrapResultProvider);
     _controller = ref.read(sessionControllerFactoryProvider)();
+    _clipboard = ref.read(clipboardServiceProvider);
     final state = WidgetsBinding.instance.lifecycleState;
     // `inactive` vẫn là tiền cảnh (FR-16): không coi là đang ở nền.
     _resumedSinceBackground =
@@ -133,23 +147,49 @@ class SessionGateState extends ConsumerState<SessionGate>
     _controller.addListener(_onControllerChanged);
   }
 
-  /// Vào nền = lần đầu `hidden`/`paused` sau `resumed`; `resumed` gọi
+  /// `inactive` chỉ hủy timer clipboard. Vào nền = lần đầu `hidden`/`paused`
+  /// sau `resumed`: hủy timer clipboard và đánh dấu mốc nền. `resumed`: chờ
+  /// [ClipboardService.onResume] (xóa clipboard nếu đã quá hạn) rồi mới gọi
   /// [SessionController.evaluate] (khóa tiền cảnh nếu quá hạn, không thì giữ
-  /// nguyên màn hình và xóa mốc nền).
+  /// nguyên màn hình và xóa mốc nền), theo thứ tự AD-9.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.hidden || AppLifecycleState.paused:
         if (_resumedSinceBackground) {
           _resumedSinceBackground = false;
+          _backgroundGen++;
+          _clipboard?.enteredBackground();
           _controller.enteredBackground();
         }
       case AppLifecycleState.resumed:
         _resumedSinceBackground = true;
-        unawaited(_controller.evaluate(resumed: true));
-      case AppLifecycleState.inactive || AppLifecycleState.detached:
+        unawaited(_onResumed());
+      case AppLifecycleState.inactive:
+        // Mất focus (split-screen, thanh thông báo): Android 10+ không cho
+        // kiểm clipboard, nên dừng timer clipboard tới lần `resumed`. Phiên
+        // vẫn tính là tiền cảnh (FR-16).
+        _clipboard?.enteredBackground();
+      case AppLifecycleState.detached:
         break;
     }
+  }
+
+  Future<void> _onResumed() async {
+    final gen = _backgroundGen;
+    final clipboard = _clipboard;
+    if (clipboard != null) {
+      try {
+        await clipboard.onResume();
+      } on Object {
+        // Lỗi clipboard không được chặn việc kiểm hạn phiên.
+      }
+    }
+    // Đã vào nền lần nữa trong lúc chờ: lần `resumed` sau sẽ kiểm.
+    if (!mounted || gen != _backgroundGen) {
+      return;
+    }
+    await _controller.evaluate(resumed: true);
   }
 
   /// Back hệ thống đóng tầng trên cùng của navigator đang hiện (S2 → S1);
@@ -186,8 +226,12 @@ class SessionGateState extends ConsumerState<SessionGate>
     }
     if (inSession) {
       var presenter = _presenter;
-      if (presenter == null || presenter.navigatorKey != _navigator) {
+      var toast = _toast;
+      if (presenter == null ||
+          toast == null ||
+          presenter.navigatorKey != _navigator) {
         presenter = _presenter = ModalPresenter(_navigator);
+        toast = _toast = ToastController();
       }
       // Khóa = gỡ cả scope này: mọi provider/State của phiên bị hủy.
       return KeyedSubtree(
@@ -197,12 +241,14 @@ class SessionGateState extends ConsumerState<SessionGate>
             sessionControllerProvider.overrideWithValue(_controller),
             vaultSessionProvider.overrideWithValue(session),
             modalPresenterProvider.overrideWithValue(presenter),
+            toastProvider.overrideWithValue(toast),
           ],
           child: HomeShell(navigatorKey: _navigator),
         ),
       );
     }
     _presenter = null;
+    _toast = null;
     return KeyedSubtree(
       key: ValueKey<int>(epoch),
       child: Navigator(

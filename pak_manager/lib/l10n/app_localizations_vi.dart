@@ -171,4 +171,10 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get discardDiscard => 'Bỏ thay đổi';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get toastCopied => 'Đã copy';
 }

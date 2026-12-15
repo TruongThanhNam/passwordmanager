@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/model/vault_card.dart';
 import '../../l10n/app_localizations.dart';
+import '../../services/clipboard_service.dart';
 import '../../services/vault_session.dart';
 import '../shared/content_column.dart';
 import '../shared/modal_presenter.dart';
@@ -13,6 +14,7 @@ import '../shared/theme/pak_colors.dart';
 import '../shared/theme/pak_elevation.dart';
 import '../shared/theme/pak_spacing.dart';
 import '../shared/theme/pak_text_styles.dart';
+import '../shared/toast_host.dart';
 import 'card_form_sheet.dart';
 import 'card_tile.dart';
 
@@ -38,6 +40,9 @@ const int cardsTabIndex = 0;
 ///
 /// Chỉ đọc card qua `vaultSessionProvider` và dựng lại khi
 /// `VaultSession.cardsChanged` phát. Search-bar thuộc story 3.4.
+///
+/// Copy (FR-64, FR-65) ghi qua `clipboardServiceProvider`; [Copied] thì hiện
+/// toast `toast.copied` qua `toastProvider`, [CopyFailed] thì im lặng.
 ///
 /// Giữ trạng thái hiện mật khẩu / mở rộng Ghi chú theo id card, chỉ trong
 /// RAM (không ghi đĩa, không vào `VaultSession`). Trạng thái thuộc "lượt vào
@@ -124,6 +129,21 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
     });
   }
 
+  Future<void> _copy(String value) async {
+    final clipboard = ref.read(clipboardServiceProvider);
+    if (clipboard == null) {
+      return;
+    }
+    final toast = ref.read(toastProvider);
+    final message = AppLocalizations.of(context).toastCopied;
+    switch (await clipboard.copy(value)) {
+      case Copied():
+        toast.show(message);
+      case CopyFailed():
+        break;
+    }
+  }
+
   Future<void> _openNewCard() async {
     if (_formOpen) {
       return;
@@ -185,14 +205,17 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
                       separatorBuilder: (_, _) =>
                           const SizedBox(height: PakSpacing.cardGap),
                       itemBuilder: (context, index) {
-                        final id = cards[index].id;
+                        final card = cards[index];
+                        final id = card.id;
                         return CardTile(
                           key: ValueKey<String>(id),
-                          card: cards[index],
+                          card: card,
                           revealed: _revealed.contains(id),
                           noteExpanded: _expandedNotes.contains(id),
                           onToggleReveal: () => _toggle(_revealed, id),
                           onToggleNote: () => _toggle(_expandedNotes, id),
+                          onCopyUsername: () => unawaited(_copy(card.username)),
+                          onCopyPassword: () => unawaited(_copy(card.password)),
                         );
                       },
                     ),

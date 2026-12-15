@@ -215,5 +215,13 @@
   "discardDiscard": "Discard",
   "@discardDiscard": {
     "description": "discard.actions (right): S12 button that closes the card form without saving."
+  },
+  "copy": "Copy",
+  "@copy": {
+    "description": "copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button)."
+  },
+  "toastCopied": "Copied",
+  "@toastCopied": {
+    "description": "toast.copied: S28 toast after any Copy (~1.5 s, then fades; not tappable)."
   }
 }

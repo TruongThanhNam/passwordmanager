@@ -1,13 +1,19 @@
 import '../core/ports/backup_port.dart';
+import '../core/ports/clipboard_port.dart';
 import '../core/ports/clock_port.dart';
 import '../core/ports/file_sync_port.dart';
 import '../core/ports/system_info_port.dart';
 import 'platform_api.g.dart';
 
-/// Cài [ClockPort], [FileSyncPort], [BackupPort], [SystemInfoPort] bằng API
-/// Pigeon (AD-14).
+/// Cài [ClockPort], [FileSyncPort], [BackupPort], [SystemInfoPort],
+/// [ClipboardPort] bằng API Pigeon (AD-11).
 final class PigeonPlatformPorts
-    implements ClockPort, FileSyncPort, BackupPort, SystemInfoPort {
+    implements
+        ClockPort,
+        FileSyncPort,
+        BackupPort,
+        SystemInfoPort,
+        ClipboardPort {
   PigeonPlatformPorts({PlatformApi? api}) : _api = api ?? PlatformApi();
 
   final PlatformApi _api;
@@ -27,4 +33,14 @@ final class PigeonPlatformPorts
 
   @override
   Future<int> androidSdkInt() => _api.androidSdkInt();
+
+  @override
+  Future<void> copy(
+    String value, {
+    required String nonce,
+    required int expireMs,
+  }) => _api.clipboardCopy(value, nonce, expireMs);
+
+  @override
+  Future<bool> clearIfOurs(String nonce) => _api.clipboardClearIfOurs(nonce);
 }

@@ -174,4 +174,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get discardDiscard => 'Discard';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get toastCopied => 'Copied';
 }

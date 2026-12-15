@@ -93,4 +93,38 @@ void main() {
     expect(await PigeonPlatformPorts().androidSdkInt(), 28);
     expect(received, [null]);
   });
+
+  test('ad11_ad17_clipboard_copy_sends_value_nonce_and_expiry', () async {
+    final received = mock('clipboardCopy', [null]);
+
+    await PigeonPlatformPorts().copy(
+      'giá-trị-giả',
+      nonce: '00ff',
+      expireMs: 180000,
+    );
+
+    expect(received, [
+      ['giá-trị-giả', '00ff', 180000],
+    ]);
+  });
+
+  test('ad11_ad17_clipboard_copy_error_reply_throws', () async {
+    mock('clipboardCopy', ['clipboard', 'ClipboardManager không có', null]);
+
+    await expectLater(
+      PigeonPlatformPorts().copy('x', nonce: '00ff', expireMs: 1),
+      throwsA(isA<PlatformException>()),
+    );
+  });
+
+  test('ad11_ad17_clipboard_clear_if_ours_returns_host_value', () async {
+    final received = mock('clipboardClearIfOurs', [true]);
+    expect(await PigeonPlatformPorts().clearIfOurs('00ff'), isTrue);
+
+    mock('clipboardClearIfOurs', [false]);
+    expect(await PigeonPlatformPorts().clearIfOurs('00ff'), isFalse);
+    expect(received, [
+      ['00ff'],
+    ]);
+  });
 }

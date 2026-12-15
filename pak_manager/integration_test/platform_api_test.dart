@@ -1,4 +1,4 @@
-// Integration test cho API Pigeon native (AD-14, AD-11, NFR-8), chạy trên
+// Integration test cho API Pigeon native (AD-11, AD-17, NFR-8), chạy trên
 // emulator Android / simulator iOS thật:
 //   flutter test integration_test --flavor dev   (Android)
 //   flutter test integration_test -d <udid>      (iOS)
@@ -8,6 +8,7 @@
 // Pigeon ném `PlatformException(channel-error)` và test fail.
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:pak_manager/platform/path_provider_directory.dart';
@@ -80,4 +81,47 @@ void main() {
     // Android: không có cờ tương ứng; manifest đã có cổng APK.
     skip: !Platform.isIOS,
   );
+
+  // Không đọc nội dung clipboard: trên iOS việc đọc bật hộp thoại xin dán.
+  // `Clipboard.hasStrings` chỉ hỏi có chữ hay không (iOS
+  // `UIPasteboard.hasStrings`, Android mô tả clip), không đọc nội dung, nên
+  // kiểm được native thật sự ghi rồi thật sự xóa.
+  testWidgets('ad11_ad17_clipboard_copy_then_clear_if_ours', (tester) async {
+    final api = PlatformApi();
+    const nonce = '0123456789abcdef0123456789abcdef';
+
+    await api.clipboardCopy('pak-it-giá-trị-giả', nonce, 60000);
+    expect(await Clipboard.hasStrings(), isTrue);
+
+    // Nonce sai: không xóa.
+    expect(
+      await api.clipboardClearIfOurs('ffffffffffffffffffffffffffffffff'),
+      isFalse,
+    );
+    expect(await Clipboard.hasStrings(), isTrue);
+    // Nonce đúng: kiểm và xóa trong cùng lời gọi.
+    expect(await api.clipboardClearIfOurs(nonce), isTrue);
+    // API 24–27 xóa bằng clip rỗng (vẫn là clip chữ): chỉ kiểm từ API 28 và
+    // trên iOS (`androidSdkInt` = 0).
+    final sdk = await api.androidSdkInt();
+    if (sdk == 0 || sdk >= 28) {
+      expect(await Clipboard.hasStrings(), isFalse);
+    }
+    // Đã xóa: lần hai không còn là của app.
+    expect(await api.clipboardClearIfOurs(nonce), isFalse);
+  });
+
+  // Thứ khác ghi đè (iOS: `changeCount` đổi; Android: nhãn khác nonce) thì
+  // không xóa. Không đọc clipboard.
+  testWidgets('ad11_ad17_clipboard_overwritten_by_other_is_not_cleared', (
+    tester,
+  ) async {
+    final api = PlatformApi();
+    const nonce = 'fedcba9876543210fedcba9876543210';
+
+    await api.clipboardCopy('pak-it-giá-trị-giả', nonce, 60000);
+    await Clipboard.setData(const ClipboardData(text: 'pak-it-thứ-khác'));
+
+    expect(await api.clipboardClearIfOurs(nonce), isFalse);
+  });
 }

@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:pak_manager/core/crypto/random_source.dart';
 import 'package:pak_manager/core/ports/app_directory_port.dart';
 import 'package:pak_manager/core/ports/backup_port.dart';
+import 'package:pak_manager/core/ports/clipboard_port.dart';
 import 'package:pak_manager/core/ports/clock_port.dart';
 import 'package:pak_manager/core/ports/file_sync_port.dart';
 import 'package:pak_manager/core/ports/system_info_port.dart';
@@ -204,6 +205,85 @@ final class FakeSystemInfo implements SystemInfoPort {
       );
     }
     return value;
+  }
+}
+
+/// Clipboard giả (chỉ dữ liệu giả): ghi lại mọi lời gọi; [owner] là nonce
+/// của lần copy đang nằm trên clipboard (`null` = clipboard đã bị xóa hoặc
+/// người dùng copy thứ khác, xem [otherAppCopied]). [copyError] /
+/// [clearError] khác `null` thì lời gọi tương ứng ném; [copyHold] /
+/// [clearHold] khác `null` thì lời gọi treo tới khi test hoàn tất nó (sau
+/// khi đã ghi nhận và áp lên clipboard giả, như native nhận lệnh theo thứ
+/// tự gọi).
+final class FakeClipboardPort implements ClipboardPort {
+  /// Từng lần `copy`, theo thứ tự.
+  final List<({String value, String nonce, int expireMs})> copies = [];
+
+  /// Nonce của từng lần `clearIfOurs`, theo thứ tự.
+  final List<String> clears = [];
+
+  /// Kết quả của từng lần `clearIfOurs`, theo thứ tự.
+  final List<bool> clearResults = [];
+
+  /// Nonce của lần copy còn trên clipboard.
+  String? owner;
+
+  /// Giá trị còn trên clipboard (giả).
+  String? content;
+
+  Object? copyError;
+  Object? clearError;
+  Completer<void>? copyHold;
+  Completer<void>? clearHold;
+
+  /// Mọi lời gọi theo thứ tự: `copy:<nonce>` / `clear:<nonce>`.
+  final List<String> log = [];
+
+  /// Người dùng copy thứ khác ở app khác.
+  void otherAppCopied([String value = 'thứ khác']) {
+    owner = null;
+    content = value;
+  }
+
+  @override
+  Future<void> copy(
+    String value, {
+    required String nonce,
+    required int expireMs,
+  }) async {
+    copies.add((value: value, nonce: nonce, expireMs: expireMs));
+    log.add('copy:$nonce');
+    final e = copyError;
+    if (e != null) {
+      Error.throwWithStackTrace(e, StackTrace.current);
+    }
+    owner = nonce;
+    content = value;
+    final gate = copyHold;
+    if (gate != null) {
+      await gate.future;
+    }
+  }
+
+  @override
+  Future<bool> clearIfOurs(String nonce) async {
+    clears.add(nonce);
+    log.add('clear:$nonce');
+    final e = clearError;
+    if (e != null) {
+      Error.throwWithStackTrace(e, StackTrace.current);
+    }
+    final ours = owner == nonce;
+    if (ours) {
+      owner = null;
+      content = null;
+    }
+    clearResults.add(ours);
+    final gate = clearHold;
+    if (gate != null) {
+      await gate.future;
+    }
+    return ours;
   }
 }
 
