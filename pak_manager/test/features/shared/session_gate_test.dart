@@ -919,7 +919,7 @@ void main() {
       );
     });
 
-    testWidgets('fr12_ad09_foreground_lock_clears_clipboard_if_ours', (
+    testWidgets('fr65_ad09_foreground_lock_clears_clipboard_if_ours', (
       tester,
     ) async {
       await enter(tester);
@@ -937,7 +937,7 @@ void main() {
       expect(port.content, isNull);
     });
 
-    testWidgets('fr12_ad09_background_lock_keeps_clipboard_entry', (
+    testWidgets('fr65_ad09_background_lock_keeps_clipboard_entry', (
       tester,
     ) async {
       final gate = await enter(tester);
@@ -1052,7 +1052,7 @@ void main() {
     );
 
     testWidgets(
-      'fr14_ad09_background_during_pending_clipboard_resume_keeps_autolock',
+      'fr15_ad09_background_during_pending_clipboard_resume_keeps_autolock',
       (tester) async {
         final gate = await enter(tester);
         await tester.tap(find.byKey(const ValueKey('card.copyPassword')));

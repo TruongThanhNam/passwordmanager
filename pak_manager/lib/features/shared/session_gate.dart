@@ -148,10 +148,10 @@ class SessionGateState extends ConsumerState<SessionGate>
   }
 
   /// `inactive` chỉ hủy timer clipboard. Vào nền = lần đầu `hidden`/`paused`
-  /// sau `resumed`: hủy timer clipboard và đánh dấu mốc nền. `resumed`: chờ [ClipboardService.onResume] (xóa
-  /// clipboard nếu đã quá hạn) rồi mới gọi [SessionController.evaluate]
-  /// (khóa tiền cảnh nếu quá hạn, không thì giữ nguyên màn hình và xóa mốc
-  /// nền), theo thứ tự AD-9.
+  /// sau `resumed`: hủy timer clipboard và đánh dấu mốc nền. `resumed`: chờ
+  /// [ClipboardService.onResume] (xóa clipboard nếu đã quá hạn) rồi mới gọi
+  /// [SessionController.evaluate] (khóa tiền cảnh nếu quá hạn, không thì giữ
+  /// nguyên màn hình và xóa mốc nền), theo thứ tự AD-9.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {

@@ -370,3 +370,14 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
   summary: Action item `epic-2-retro-item-15` trong `sprint-status.yaml` vẫn ghi `open` dù `DW-2.3-1`/`DW-2.3-2` đã đóng ở story 3.1 (SHA 2c5bdee).
   evidence: Low, có từ trước story 3.3 (review story 3.3, blind-hunter); `epic-3-context.md` đã ghi là đã xử lý. Chủ item (architect) xác nhận rồi đổi status kèm SHA.
+
+## Deferred from: code review of spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md, vòng 2 (2026-12-16)
+
+- id: DW-3.3-3
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
+  summary: Android split-screen/freeform: copy ở PAK rồi chạm sang pane kia thì PAK `inactive`, timer clipboard bị hủy tới khi PAK có lại focus (có thể không bao giờ), nên mật khẩu nằm trên clipboard vô thời hạn trong lúc PAK vẫn hiện trên màn hình. Rủi ro chấp nhận của AD-17 chỉ phủ "người dùng không quay lại app"; ghi thêm trường hợp này vào spine.
+  evidence: Medium (review story 3.3 vòng 2, blind-hunter). Giới hạn nền tảng Android 10+: mất focus thì `getPrimaryClipDescription()` trả null, nên không kiểm được quyền sở hữu; xóa mù sẽ phá quy tắc "chỉ xóa khi còn của app". `session_gate.dart` nhánh `AppLifecycleState.inactive` gọi `enteredBackground()`. Chủ: architect.
+- id: DW-3.3-4
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
+  summary: `ARCHITECTURE-SPINE.md` lệch code story 3.3: AD-17 còn ghi `ClipboardService` "chỉ giữ digest có khóa (AD-22)" và "Từ API 33 gắn `EXTRA_IS_SENSITIVE`"; mục AD-22 (dòng ~331) còn liệt kê `ClipboardService` trong các service giữ digest. Code không giữ digest (Boundaries spec 3.3) và gắn cờ sensitive ở mọi API (triage vòng 1 #14).
+  evidence: Low (review story 3.3 vòng 2, blind-hunter). Story sau sửa `lib/services/` đọc AD-17 theo AGENTS.md sẽ gặp mâu thuẫn và có thể thêm lại digest. Chủ: architect.

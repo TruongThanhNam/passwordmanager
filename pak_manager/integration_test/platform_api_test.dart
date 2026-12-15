@@ -83,19 +83,30 @@ void main() {
   );
 
   // Không đọc nội dung clipboard: trên iOS việc đọc bật hộp thoại xin dán.
+  // `Clipboard.hasStrings` chỉ hỏi có chữ hay không (iOS
+  // `UIPasteboard.hasStrings`, Android mô tả clip), không đọc nội dung, nên
+  // kiểm được native thật sự ghi rồi thật sự xóa.
   testWidgets('ad11_ad17_clipboard_copy_then_clear_if_ours', (tester) async {
     final api = PlatformApi();
     const nonce = '0123456789abcdef0123456789abcdef';
 
     await api.clipboardCopy('pak-it-giá-trị-giả', nonce, 60000);
+    expect(await Clipboard.hasStrings(), isTrue);
 
     // Nonce sai: không xóa.
     expect(
       await api.clipboardClearIfOurs('ffffffffffffffffffffffffffffffff'),
       isFalse,
     );
+    expect(await Clipboard.hasStrings(), isTrue);
     // Nonce đúng: kiểm và xóa trong cùng lời gọi.
     expect(await api.clipboardClearIfOurs(nonce), isTrue);
+    // API 24–27 xóa bằng clip rỗng (vẫn là clip chữ): chỉ kiểm từ API 28 và
+    // trên iOS (`androidSdkInt` = 0).
+    final sdk = await api.androidSdkInt();
+    if (sdk == 0 || sdk >= 28) {
+      expect(await Clipboard.hasStrings(), isFalse);
+    }
     // Đã xóa: lần hai không còn là của app.
     expect(await api.clipboardClearIfOurs(nonce), isFalse);
   });

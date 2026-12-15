@@ -105,6 +105,33 @@ Mọi đường dẫn dưới `pak_manager/`.
 - Given copy trên iOS/Android, when chạy integration test, then native ghi theo AD-17, và `clearIfOurs` chỉ xóa khi nonce còn là của app.
 - Given toast đang hiện trên S9, when bấm vào vùng toast, then thao tác rơi xuống ô bên dưới (không chặn).
 
+### Review Findings
+
+Vòng 2 (2026-12-16), diff `main...HEAD` (c29d0ea, 842c93b), bỏ file sinh và `_bmad-output`. B = blind-hunter, E = edge-case-hunter, V = verification-gap, A = acceptance-auditor.
+
+- [x] [Review][Patch] Integration test iOS không kiểm pasteboard thật sự được ghi rồi được xóa: bỏ `pasteboard.items = []` khỏi `clipboardClearIfOurs` (hoặc bỏ `setItems` khỏi `clipboardCopy`) thì `ad11_ad17_clipboard_copy_then_clear_if_ours` vẫn xanh, vì cả ba lần gọi chỉ kiểm giá trị trả về và `lastNonce` đã về nil. Thêm `expect(await Clipboard.hasStrings(), isTrue)` sau copy và `isFalse` sau lần xóa thành công; `hasStrings` không đọc nội dung nên không bật hộp thoại xin dán (V, medium) [pak_manager/integration_test/platform_api_test.dart:86]
+- [x] [Review][Patch] Tên test mang sai id yêu cầu: `fr12_ad09_foreground_lock_clears_clipboard_if_ours` và `fr12_ad09_background_lock_keeps_clipboard_entry` kiểm việc xóa clipboard lúc khóa (FR-65, không phải FR-12 xóa dữ liệu); `fr14_ad09_background_during_pending_clipboard_resume_keeps_autolock` kiểm autolock nền (FR-15, không phải FR-14 giới hạn tuyệt đối). Đổi thành `fr65_…`, `fr65_…`, `fr15_…` (A, low) [pak_manager/test/features/shared/session_gate_test.dart:922]
+- [x] [Review][Patch] Doc comment trên `didChangeAppLifecycleState` có một dòng ~120 ký tự chưa ngắt như phần còn lại của đoạn (B, low) [pak_manager/lib/features/shared/session_gate.dart:151]
+- [x] [Review][Defer] Android split-screen/freeform: copy ở PAK rồi chạm sang pane kia thì PAK `inactive`, timer clipboard bị hủy tới khi PAK có lại focus, có thể không bao giờ; mật khẩu nằm trên clipboard vô thời hạn trong lúc PAK vẫn hiện trên màn hình. Rủi ro chấp nhận của AD-17 chỉ phủ "người dùng không quay lại app" (B, medium) [pak_manager/lib/features/shared/session_gate.dart:168] — deferred: giới hạn nền tảng Android 10+ (không đọc được `getPrimaryClipDescription()` khi mất focus), không sửa được mà không phá quy tắc "chỉ xóa khi còn của app"; cần ghi vào rủi ro chấp nhận của AD-17 trong spine (`DW-3.3-3`)
+- [x] [Review][Defer] Spine lệch code: AD-17 còn ghi service "chỉ giữ digest có khóa (AD-22)" và "Từ API 33 gắn `EXTRA_IS_SENSITIVE`"; dòng ~331 còn liệt kê `ClipboardService` trong các service giữ digest. Code không giữ digest (theo Boundaries của spec này) và gắn cờ sensitive ở mọi API (triage vòng 1 #14). Story sau sửa `lib/services/` đọc AD-17 theo AGENTS.md sẽ thấy mâu thuẫn (B, low) [ARCHITECTURE-SPINE.md:246] — deferred: sửa tài liệu kiến trúc thuộc architect (`DW-3.3-4`)
+
+**Rejected (vòng 2):**
+- A1 Khóa tiền cảnh lúc `inactive` dồn lời gọi native sang `onResume`, cả trên iOS — low: cần khóa (giới hạn phiên) đúng lúc `inactive` rồi app không bao giờ resume; iOS vẫn xóa ở hạn gốc nhờ `expirationDate`; sửa phải thêm nhánh theo nền tảng trong service.
+- A2 Code lệch khối frozen (hủy timer lúc `inactive`, `_backgroundAt ??=`, toast trên bàn phím, cờ sensitive mọi API) mà Spec Change Log trống — cách sửa là sửa spec; các thay đổi đã ghi ở triage vòng 1 (#1, #2, #14, #15).
+- A3, E1 Khóa chen vào lúc copy đang ghi, native copy rồi ném lỗi → bản ghi cũ mất, mật khẩu cũ ở lại — low: cần native copy ném (hiếm) và khóa trong cùng vài ms; sửa phải thêm nhánh khôi phục.
+- A4 AC2 chỉ kiểm nửa quyền sở hữu, chưa kiểm `localOnly`/`expirationDate`/sensitive — đã có `DW-3.3-1`.
+- A5 AC1 vế "không field nào chứa giá trị" không có kiểm tự động — low: đúng khi đọc code (`_Entry{nonce, deadline}`); kiểm tự động cần reflection, test cũ đã bị xóa vì không kiểm gì (vòng 1 #13).
+- E2, B2 Android mất focus giữa lúc Dart kiểm và lúc native chạy → native trả `false`, bản ghi bị bỏ — low: cửa sổ vài ms; sửa cần kết quả ba trạng thái trong Pigeon (thêm API).
+- E3, B1 `onResume` treo chặn `evaluate` — false: `clipboardClearIfOurs` chạy đồng bộ trên main thread (`PlatformApiImpl.kt:75`, `PlatformApiImpl.swift:106`); treo ở đó thì lời gọi `clock.monotonicMs` của `evaluate` cũng treo, như trước thay đổi.
+- E4, B4 Lần báo thứ hai sau hook dựng lại cây đăng nhập, mất chữ đang gõ — low: cửa sổ là một lời gọi native đồng bộ; Design Notes đã chấp nhận (vòng 1 #9).
+- E5, B5 Toast cùng chữ copy lần hai không được đọc lại — low: cần hai lần copy trong ~1,75 s với trình đọc màn hình; phần "iOS không đọc live region" là false: doc Flutter ghi live region tạo thông báo trên cả Android và iOS.
+- B6 Hai nút Copy cùng nhãn trợ năng; `Semantics.onTap` không có test — nhãn `copy` do spec quy định (sửa là sửa spec); `onTap` nối thẳng `onPressed` (`card_tile.dart:310`), low.
+- B7 `check_imports` không cấm `Clipboard.getData` — low, như vòng 1 #11.
+- B9 `_backgroundAt ??=` thiếu unit test riêng, `autolockMin` đổi giữa hai lần vào nền bị bỏ qua — vế `autolockMin` false: muốn đổi cài đặt phải `resumed`, và `evaluate` khi đó xóa mốc; hành vi đã được test gate phủ.
+- B10 Android 13+ có hai xác nhận copy (overlay hệ thống + toast) — toast do spec quy định; sửa là sửa spec.
+- B11 `ClipboardService.dispose()` không được gọi trong `lib/`; `TimerFactory` mượn từ `session_controller.dart` — không có tác hại cụ thể.
+- B12 Integration test để lại chuỗi trên clipboard simulator — không có tác hại.
+
 ## Implementation Notes
 
 - `ClipboardService.copy` đặt bản ghi mới trước lời gọi native, để `clearIfOurs` chen vào lúc đang ghi vẫn xóa đúng lần copy đó. Khóa hoặc wipe chen vào lúc đang chờ đồng hồ (`_clearGen` đổi) thì không ghi. Native lỗi thì giữ bản ghi cũ. Đồng hồ lỗi lúc thức dậy hoặc lúc resume thì xóa (fail closed).
