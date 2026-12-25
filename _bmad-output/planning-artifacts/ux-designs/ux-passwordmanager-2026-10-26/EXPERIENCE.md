@@ -151,6 +151,7 @@ Cột **Nguồn**: `PRD` = chuỗi nguyên văn hoặc tên tham chiếu trong P
 | pw.common | Mật khẩu này quá phổ biến hoặc đã bị lộ. Hãy chọn mật khẩu khác. | This password is too common or has been leaked. Choose another. | | [A] |
 | pw.pattern | Không dùng một ký tự lặp lại hoặc một dãy liên tiếp. | Don't use one repeated character or a sequence. | | [A] |
 | pw.mismatch | Hai mật khẩu không khớp. | Passwords don't match. | | [A] |
+| create.unavailable | Không mở được dữ liệu của app. Hãy khởi động lại app. | Can't open app data. Restart the app. | S1 khi không khởi động được lưu trữ, Sodium hoặc blocklist; S3 khi không ghi được lần thử (trên dòng `login.attempts`) | [A] |
 | login.wrong | Sai mật khẩu. | Incorrect password. | | [A] |
 | login.attempts (FR-4) | Còn {N} lần thử trước khi dữ liệu bị xóa. | {N} attempts left before your data is erased. | | mock (VI) · [A] (EN) |
 | login.lockout (FR-4) | Thử lại sau {mm:ss} | Try again in {mm:ss} | Trên dòng `login.attempts` | mock (VI) · [A] (EN) |
@@ -260,6 +261,7 @@ Bảng này mô tả hành vi; thị giác ở `DESIGN.md` › Components, tên 
 | Đang chờ (lần 5–9) | S3 | Ô + "Đăng nhập" vô hiệu; dòng "Thử lại sau {mm:ss}" đếm ngược từng giây + số lần còn lại (FR-4). Sau reboot, đếm lại từ 30:00 (FR-6). "Xóa & Tạo tài khoản mới" **vẫn bấm được**. Hết giờ → về idle. |
 | Lần sai thứ 10 | S3 → S5 → S1 | Không dialog; app chuyển ngay S5 rồi S1 (FR-4, FR-12). |
 | Chưa kiểm tra được | S3 | inline-message `login.retry`; số lần còn lại không giảm; bấm "Đăng nhập" lại ngay. Dùng khi KDF lỗi, và khi mật khẩu đúng ở lần thứ 10 mà không ghi được bộ đếm về 0 (không mở phiên). |
+| Không ghi được lần thử | S3 | inline-message `create.unavailable`; lần thử bị hủy trước khi kiểm mật khẩu, số lần còn lại không giảm; ô giữ nguyên nội dung. |
 | Dữ liệu bị hỏng | S3 | inline-message `login.corrupt`; không giảm số lần (FR-7); không xóa. Người dùng tự chọn "Xóa & Tạo tài khoản mới". |
 | Xóa bị gián đoạn | Mở app → S5 | Xóa nốt rồi mới hiện S1 (FR-12). |
 | Validation mật khẩu chính / export | S2, S20, S22 | inline-message theo luật FR-2; nút chính vô hiệu tới khi hợp lệ và hai ô khớp. |
