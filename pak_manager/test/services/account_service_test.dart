@@ -25,6 +25,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 import '../core/vault_fixture.dart';
 import '../support/port_fakes.dart';
+import '../support/sandbox.dart';
 
 /// Mật khẩu giả (đã qua `PasswordPolicy` trong UI).
 const _password = 'fake purple lantern 42 drift';
@@ -97,7 +98,7 @@ void main() {
     // `pak/` do StorageBootstrap tạo; service không tạo thư mục cha.
     Directory(paths.pakDir).createSync();
   });
-  tearDown(() => sandbox.deleteSync(recursive: true));
+  tearDown(() => deleteSandbox(sandbox));
 
   /// Tên file (không đường dẫn) trong `vault/`, đã sắp xếp.
   List<String> vaultNames() {

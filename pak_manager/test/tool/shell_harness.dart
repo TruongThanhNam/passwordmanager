@@ -6,6 +6,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../support/sandbox.dart';
+
 /// Biến môi trường buộc test shell phải chạy (đặt ở job `android` của CI).
 const requireShellTestsVar = 'PAK_REQUIRE_SHELL_TESTS';
 
@@ -307,7 +309,7 @@ class FakeTools {
   }
 
   void dispose() {
-    root.deleteSync(recursive: true);
+    deleteSandbox(root);
   }
 }
 

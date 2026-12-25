@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/io/atomic_file_writer.dart';
 
 import '../../support/port_fakes.dart';
+import '../../support/sandbox.dart';
 
 /// Mô phỏng tiến trình chết giữa chừng. Không phải [Exception]: writer phải
 /// trả lỗi chứ không coi là thành công.
@@ -20,11 +21,7 @@ void main() {
     target = '$dir${Platform.pathSeparator}cards';
   });
 
-  tearDown(() {
-    if (sandbox.existsSync()) {
-      sandbox.deleteSync(recursive: true);
-    }
-  });
+  tearDown(() => deleteSandbox(sandbox));
 
   String tmpOf(String path) => '$path.tmp';
 

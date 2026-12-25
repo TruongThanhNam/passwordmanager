@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/ci/check_workflow_secrets.dart';
+import '../support/sandbox.dart';
 
 const _clean = '''
 name: CI
@@ -98,7 +99,7 @@ void main() {
 
   test('ad18_run_violation_exit_1', () {
     final dir = Directory.systemTemp.createTempSync('wf_secrets_test');
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteSandbox(dir));
     final file = File('${dir.path}/ci.yml')
       ..writeAsStringSync(_withLine(r'echo ${{ secrets.TOKEN }}'));
     final err = StringBuffer();

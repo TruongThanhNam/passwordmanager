@@ -18,6 +18,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 import '../core/vault_fixture.dart';
 import '../support/port_fakes.dart';
+import '../support/sandbox.dart';
 
 /// Một bộ dựng coordinator trên thư mục thật của test.
 typedef _Rig = ({
@@ -40,7 +41,7 @@ bool _canCreateSymlink() {
   } on FileSystemException {
     return false;
   } finally {
-    dir.deleteSync(recursive: true);
+    deleteSandbox(dir);
   }
 }
 
@@ -60,21 +61,9 @@ void main() {
     clock = FakeClock(const Duration(hours: 10).inMilliseconds);
     Directory(paths.pakDir).createSync();
   });
-  tearDown(() async {
-    // Windows thỉnh thoảng báo thư mục chưa rỗng ngay sau khi xóa file
-    // (DW-2.1-1): thử lại vài lần.
-    for (final dir in [sandbox, outside]) {
-      for (var i = 0; i < 5; i++) {
-        try {
-          if (dir.existsSync()) {
-            dir.deleteSync(recursive: true);
-          }
-          break;
-        } on FileSystemException {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-      }
-    }
+  tearDown(() {
+    deleteSandbox(sandbox);
+    deleteSandbox(outside);
   });
 
   /// Dựng một tài khoản cũ: `vault/{header,cards,recent,draft}`, `pak/tmp/`,

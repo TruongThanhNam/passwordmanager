@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/ci/apk_rules.dart';
+import '../support/sandbox.dart';
 
 // Golden fixture: output thô thật của aapt2/unzip/readelf trên APK prod và dev
 // do CI build (xem test/fixtures/apk/SOURCE). Ca kiểm âm sửa golden bằng cách
@@ -308,9 +309,7 @@ void main() {
       work = Directory.systemTemp.createTempSync('apk_rules_test');
     });
 
-    tearDown(() {
-      work.deleteSync(recursive: true);
-    });
+    tearDown(() => deleteSandbox(work));
 
     /// Chép golden [flavor] vào thư mục làm việc (giữ nguyên byte).
     void copyGolden([String flavor = 'prod']) {

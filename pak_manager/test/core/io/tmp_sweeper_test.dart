@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/io/tmp_sweeper.dart';
 
+import '../../support/sandbox.dart';
+
 void main() {
   late Directory sandbox;
   late String pak;
@@ -14,11 +16,7 @@ void main() {
     Directory('$pak${sep}vault').createSync(recursive: true);
   });
 
-  tearDown(() {
-    if (sandbox.existsSync()) {
-      sandbox.deleteSync(recursive: true);
-    }
-  });
+  tearDown(() => deleteSandbox(sandbox));
 
   File file(String rel, [List<int> bytes = const [1]]) =>
       File('$pak$sep${rel.replaceAll('/', sep)}')..writeAsBytesSync(bytes);

@@ -29,6 +29,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 import 'support/account_fakes.dart' show fakeSession;
 import 'support/port_fakes.dart';
+import 'support/sandbox.dart';
 
 // Composition root: `main()` và `runPakApp` nối port thật/giả vào `PakApp`.
 
@@ -77,7 +78,7 @@ void main() {
     // ApplicationSupport giả: kênh path_provider trả về thư mục tạm, để main()
     // chạy hết bootstrap mà không chạm thư mục dữ liệu thật của máy.
     final sandbox = Directory.systemTemp.createTempSync('pak_main_');
-    addTearDown(() => sandbox.deleteSync(recursive: true));
+    addTearDown(() => deleteSandbox(sandbox));
     final pak = '${sandbox.path}${sep}pak';
     Directory('$pak${sep}vault').createSync(recursive: true);
     final staleTmp = File('$pak${sep}vault${sep}cards.tmp')
@@ -246,7 +247,7 @@ void main() {
     final sep = Platform.pathSeparator;
 
     final sandbox = Directory.systemTemp.createTempSync('pak_main_s3_');
-    addTearDown(() => sandbox.deleteSync(recursive: true));
+    addTearDown(() => deleteSandbox(sandbox));
     final vault = '${sandbox.path}${sep}pak${sep}vault';
     Directory(vault).createSync(recursive: true);
     final files = <String, List<int>>{
@@ -343,7 +344,7 @@ void main() {
     final sep = Platform.pathSeparator;
 
     final sandbox = Directory.systemTemp.createTempSync('pak_main_wipe_');
-    addTearDown(() => sandbox.deleteSync(recursive: true));
+    addTearDown(() => deleteSandbox(sandbox));
     final pak = '${sandbox.path}${sep}pak';
     final vault = '$pak${sep}vault';
     Directory(vault).createSync(recursive: true);
@@ -478,7 +479,7 @@ void main() {
       final sep = Platform.pathSeparator;
 
       final sandbox = Directory.systemTemp.createTempSync('pak_blocklist_');
-      addTearDown(() => sandbox.deleteSync(recursive: true));
+      addTearDown(() => deleteSandbox(sandbox));
       final vault = '${sandbox.path}${sep}pak${sep}vault';
 
       final messenger = tester.binding.defaultBinaryMessenger;
@@ -633,7 +634,7 @@ void main() {
     tester,
   ) async {
     final sandbox = Directory.systemTemp.createTempSync('pak_main_clip_');
-    addTearDown(() => sandbox.deleteSync(recursive: true));
+    addTearDown(() => deleteSandbox(sandbox));
     // `clipboardMin` khác mặc định, để thấy hạn lấy từ cài đặt hiện tại.
     final sep = Platform.pathSeparator;
     Directory('${sandbox.path}${sep}pak').createSync();
