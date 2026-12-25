@@ -747,6 +747,94 @@ void main() {
     expect(port.clears, [port.copies.first.nonce, port.copies.last.nonce]);
   });
 
+  testWidgets('fr35_run_pak_app_wires_generator_to_loaded_settings', (
+    tester,
+  ) async {
+    final sandbox = Directory.systemTemp.createTempSync('pak_main_gen_');
+    addTearDown(() => deleteSandbox(sandbox));
+    // Tiêu chí khác mặc định, để thấy service đọc đúng `settings` đã nạp.
+    const saved = GenSettings(
+      length: 20,
+      upper: false,
+      lower: false,
+      digits: true,
+      special: false,
+    );
+    final sep = Platform.pathSeparator;
+    Directory('${sandbox.path}${sep}pak').createSync();
+    File('${sandbox.path}${sep}pak${sep}settings').writeAsBytesSync(
+      SettingsCodec.encode(Settings.defaults.copyWith(gen: saved)),
+    );
+    app.runPakApp(
+      StorageBootstrap(
+        directories: PendingDirectory()..completer.complete(sandbox.path),
+        backup: RecordingBackup(),
+      ),
+      fileSync: RecordingFileSync(),
+      systemInfo: FakeSystemInfo(35),
+      clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
+      releaseMode: false,
+    );
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      if (find.byType(CupertinoApp).evaluate().isNotEmpty) {
+        break;
+      }
+    }
+    final generator = ProviderScope.containerOf(
+      tester.element(find.byType(PakApp)),
+    ).read(generatorServiceProvider);
+    if (!_sodiumAvailable()) {
+      // Thiếu libsodium: fail closed, không có nguồn ngẫu nhiên.
+      expect(generator, isNull);
+      return;
+    }
+    expect(generator!.screenCriteria, saved);
+    expect(generator.generate(saved), matches(RegExp(r'^[0-9]{20}$')));
+    // Ghi vào chính store mà app đang dùng, xuống tới file.
+    expect(generator.updateScreen(length: 21), isTrue);
+    final settings = tester.widget<PakApp>(find.byType(PakApp)).settings;
+    expect(settings.current.gen, saved.copyWith(length: 21));
+    // I/O thật xen kẽ việc trong FakeAsync: chờ async thật rồi pump.
+    unawaited(settings.flush());
+    for (var i = 0; i < 100 && settings.dirty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(
+      SettingsCodec.decode(
+        File('${sandbox.path}${sep}pak${sep}settings').readAsBytesSync(),
+      ).gen,
+      saved.copyWith(length: 21),
+    );
+  });
+
+  testWidgets('ad11_run_pak_app_without_storage_has_no_generator', (
+    tester,
+  ) async {
+    app.runPakApp(
+      _unavailableStorage(),
+      fileSync: RecordingFileSync(),
+      systemInfo: FakeSystemInfo(35),
+      clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
+      releaseMode: false,
+    );
+    await tester.pump();
+    await tester.pump();
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PakApp)),
+    );
+    expect(container.read(generatorServiceProvider), isNull);
+  });
+
   testWidgets('nfr08_run_app_waits_for_storage_bootstrap', (tester) async {
     final directories = PendingDirectory();
     final backup = RecordingBackup();

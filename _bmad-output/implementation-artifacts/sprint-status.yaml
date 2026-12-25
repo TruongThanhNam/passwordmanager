@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-02-2026 16:41
-last_updated: 12-25-2026 14:48
+last_updated: 12-25-2026 16:20
 project: passwordmanager
 project_key: NOKEY
 tracking_system: file-system
@@ -71,8 +71,8 @@ development_status:
   3-6-bản-nháp-tự-lưu-và-khôi-phục-sau-khi-khóa: done
   epic-3-retrospective: done
 
-  epic-4: backlog
-  4-1-bộ-sinh-mật-khẩu-an-toàn-và-bộ-tiêu-chí-dùng-chung: backlog
+  epic-4: in-progress
+  4-1-bộ-sinh-mật-khẩu-an-toàn-và-bộ-tiêu-chí-dùng-chung: review
   4-2-màn-hình-tạo-mật-khẩu: backlog
   4-3-sheet-tạo-mật-khẩu-trong-form-card: backlog
   4-4-ghi-mật-khẩu-vào-recent-và-lấy-lại-từ-recent: backlog

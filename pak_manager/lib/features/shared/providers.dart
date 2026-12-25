@@ -4,6 +4,7 @@ import '../../core/policy/password_policy.dart';
 import '../../core/policy/strength_estimator.dart';
 import '../../services/account_service.dart';
 import '../../services/clipboard_service.dart';
+import '../../services/generator_service.dart';
 import '../../services/session_controller.dart';
 import '../../services/vault_session.dart';
 
@@ -17,6 +18,10 @@ final accountServiceProvider = Provider<AccountService?>((ref) => null);
 /// Lối duy nhất ghi clipboard (AD-17); `null` khi lưu trữ hoặc Sodium không
 /// dùng được (khi đó cũng không có phiên nào để copy).
 final clipboardServiceProvider = Provider<ClipboardService?>((ref) => null);
+
+/// Sinh mật khẩu và bộ tiêu chí dùng chung (FR-35); `null` khi lưu trữ hoặc
+/// Sodium không dùng được (khi đó cũng không có phiên nào).
+final generatorServiceProvider = Provider<GeneratorService?>((ref) => null);
 
 /// Luật mật khẩu chính; `null` khi `assets/blocklist.bloom` không đọc được
 /// (không bao giờ âm thầm bỏ luật "phổ biến").
