@@ -8,6 +8,7 @@ import 'package:pak_manager/features/cards/cards_screen.dart';
 import 'package:pak_manager/features/shared/modal_presenter.dart';
 import 'package:pak_manager/features/shared/pak_alert_dialog.dart';
 import 'package:pak_manager/features/shared/pak_buttons.dart';
+import 'package:pak_manager/features/shared/popup_menu.dart';
 import 'package:pak_manager/features/shared/session_gate.dart';
 import 'package:pak_manager/features/shared/theme/pak_colors.dart';
 import 'package:pak_manager/features/shared/theme/pak_spacing.dart';
@@ -363,5 +364,44 @@ void main() {
       keep.style!.color!.toARGB32(),
       PakColors.accent.darkColor.toARGB32(),
     );
+  });
+
+  testWidgets('ux_dr08_ux_dr15_popup_menu_returns_value_and_uses_no_level', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    final presenter = await enterShell(tester);
+    await openSheet(tester, presenter, 'tầng một');
+    await openSheet(tester, presenter, 'tầng hai');
+    Future<int?> open() => presenter.showPopupMenu<int>(
+      anchor: tester.element(find.text('tầng hai')),
+      semanticsLabel: 'menu giả',
+      items: const [
+        PakPopupMenuItem(value: 1, label: 'một'),
+        PakPopupMenuItem(value: 2, label: 'hai'),
+      ],
+    );
+
+    // Mở được trên hai tầng sheet, không tính tầng.
+    var result = open();
+    await tester.pumpAndSettle();
+    expect(presenter.sheetDepth, 2);
+    await tester.tap(find.text('hai'));
+    await tester.pumpAndSettle();
+    expect(await result, 2);
+    expect(find.text('một'), findsNothing);
+
+    // Bấm ra ngoài và Back: `null`, sheet bên dưới còn nguyên.
+    result = open();
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 700));
+    await tester.pumpAndSettle();
+    expect(await result, isNull);
+    result = open();
+    await tester.pumpAndSettle();
+    await back(tester);
+    expect(await result, isNull);
+    expect(find.text('tầng hai'), findsOneWidget);
+    expect(presenter.sheetDepth, 2);
   });
 }

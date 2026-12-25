@@ -236,7 +236,7 @@ UX-DR11: `button-text`: chữ accent, body (riêng "Xóa hết" và "Lưu" dùng
 UX-DR12: `icon-button` (22pt, vùng chạm 44, màu accent; ⋯ màu ink-secondary; icon ẩn/hiện thể hiện hành động kế tiếp: đang ẩn → mắt, đang hiện → mắt gạch chéo) và `icon-button-circle` (vòng 36, nền surface-sheet, viền 1px border, icon refresh accent).
 UX-DR13: `alert-dialog` dáng iOS: rộng 270, `rounded.alert`, modal, không đóng khi bấm ra ngoài; tiêu đề body-emphasis, thân footnote (có thể không thân); hai nút ngang, nút an toàn ở trái đậm, nút hành động ở phải thường (riêng S6: "Tiếp tục" phải đậm); luôn có lối thoát không phá hủy.
 UX-DR14: `hold-confirm-button` (S4): nút tròn 72 không nền, icon thùng rác accent, vòng tiến trình dày 4 (nền track, phần đã giữ accent, chiều kim đồng hồ từ 12 giờ), nhãn `erase.hold` bên dưới. Giữ → vòng chạy đều 3 giây; nhả sớm → vòng chạy ngược về 0, không làm gì; tap nhanh không làm gì; đủ 3 giây → đóng dialog sang S5.
-UX-DR15: `popup-menu` dáng iOS UIMenu phẳng (viền 1px border, `rounded.md`, rộng ~200–220, hàng 44, chỉ chữ, ✓ ở đầu hàng mục đang chọn); mở ngay dưới nút/hàng được bấm, căn mép phải, không scrim; chọn → áp dụng ngay và đóng; bấm ra ngoài → đóng không đổi gì.
+UX-DR15: `popup-menu` dáng iOS UIMenu phẳng (viền 1px border, `rounded.md`, rộng ~200–220, hàng 44, chỉ chữ, ✓ ở đầu hàng mục đang chọn); mở ngay dưới nút/hàng được bấm (không đủ chỗ phía dưới thì mở ngay trên nút/hàng), căn mép phải, không scrim; chọn → áp dụng ngay và đóng; bấm ra ngoài → đóng không đổi gì.
 UX-DR16: `bottom-sheet` (S11): nền surface-sheet, góc trên `rounded.lg`, grabber ~31×4, scrim; đóng bằng vuốt xuống/bấm scrim giữ nguyên field Mật khẩu; nhịp dọc theo token sheet-*.
 UX-DR17: `page-sheet` (S9, S10, S16, S21–S22, S25): mép trên cách đỉnh 54, góc `rounded.md`; header dạng form cao 56 (nút trái "Hủy"/"Đóng" hoặc chevron back ở bước 2 Export, tiêu đề nav-title giữa, "Lưu" phải cho form card); Recent dùng header 91 và nền surface-muted.
 UX-DR18: `wheel-picker` (S15): panel đáy ~302, góc `rounded.lg`, không grabber, thanh trên chỉ có "Xong" bên phải; bánh xe 4–99, 7 giá trị thấy được, dải chọn 32 surface-muted; giá trị chỉ áp dụng khi đóng ("Xong" hoặc vuốt đóng), rồi sinh lại mật khẩu.
@@ -276,7 +276,7 @@ UX-DR42: Trạng thái S3: idle (dòng `login.attempts` luôn hiện); đang ki�
 UX-DR43: Khóa (Tự khóa / hết phiên / Khóa Vault) gỡ toàn bộ sheet và dialog, về S3, không thông báo lý do; khóa khi đang ghi (S20, S22, S26) hoàn tất/hoàn tác với activity-indicator rồi mới về S3; khóa khi chưa ghi (S21, S24, S25) hủy thao tác.
 UX-DR44: Bản nháp: tự lưu im lặng, không chỉ báo; sau đăng nhập nếu có bản nháp thì hiện S6 "Tiếp tục bản nháp?" trước danh sách (nền: khung S7 chưa hiện danh sách); "Tiếp tục" mở S9 hoặc S10 đúng loại với dữ liệu nháp (không khôi phục sheet tạo mật khẩu); "Bỏ bản nháp" hủy. Bấm FAB khi đã có bản nháp thì bản nháp cũ bị thay.
 UX-DR45: Form card: "Lưu" vô hiệu khi thiếu Tiêu đề/Tên đăng nhập/Mật khẩu (placeholder `card.required` ở 3 ô bắt buộc); vuốt xuống/"Hủy" khi chưa thay đổi → đóng ngay; khi có thay đổi → không đóng, hiện S12 "Bỏ thay đổi?" ("Bỏ thay đổi" hủy bản nháp). Lưu → đóng sheet, không toast. Ô Mật khẩu và Ghi chú dán được nhưng tắt Copy/Cut/kéo thả ra ngoài.
-UX-DR46: Tìm kiếm: từ khóa giữ khi chuyển tab / chuyển app, bị xóa khi khóa; không có kết quả → `empty.search` thay danh sách, giữ từ khóa và nút x; chưa có card → `empty.cards`, search-bar và FAB vẫn hiện.
+UX-DR46: Tìm kiếm: từ khóa giữ khi chuyển tab / chuyển app, bị xóa khi khóa; card vừa lưu (S9, S10) không khớp từ khóa thì xóa từ khóa và hiện cả danh sách, khớp thì giữ; không có kết quả → `empty.search` thay danh sách, giữ từ khóa và nút x; chưa có card → `empty.cards`, search-bar và FAB vẫn hiện.
 UX-DR47: Copy ở mọi nơi → toast "Đã copy" (không thông báo khi clipboard bị xóa); Recent: mục quá 72 giờ biến mất ngay nếu sheet đang mở (timer cho mục sắp hết hạn), hoặc ở lần mở sau; không vuốt-để-xóa; xác nhận "Xóa hết" → danh sách chuyển sang trạng thái trống.
 UX-DR48: Export xong → mở menu chia sẻ OS; khi menu đóng (gửi hay không) → đóng sheet Export, về S18, dòng phụ Export cập nhật. Import xong → đóng sheet, toast "Đã thêm {N} card", ở lại tab Cài đặt. Đổi mật khẩu chính xong → toast `change.done`, quay về S18. Import/Export dùng menu chia sẻ và trình chọn file thật của từng OS (không vẽ lại dáng iOS).
 
@@ -1260,6 +1260,11 @@ So that thông tin đăng nhập của tôi luôn đúng và gọn (FR-18 sửa 
 **Given** S13
 **When** bấm "Xóa"
 **Then** card bị gỡ khỏi `cards` bằng một lần ghi nguyên tử và biến mất khỏi danh sách
+**And** ghi lỗi thì card còn nguyên và hiện alert-dialog `card.deleteFailed` với một nút "OK"
+
+**Given** đang có từ khóa tìm kiếm
+**When** lưu card (S9 hoặc S10) có tiêu đề không khớp từ khóa
+**Then** từ khóa bị xóa và cả danh sách hiện lại; tiêu đề khớp thì giữ từ khóa (UX-DR46)
 
 **Given** S13
 **When** bấm "Hủy", hoặc bấm Back trên Android

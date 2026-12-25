@@ -777,6 +777,25 @@ void main() {
       again.lock();
     });
 
+    test('fr25_ad07_deleted_card_is_gone_after_unlock', () async {
+      var now = 1000;
+      final (s, session) = await createAccount(nowUtcMs: () => now);
+      final keptId = session.newCardId()!;
+      await saveCard(session, id: keptId, title: 'Giữ lại');
+      now = 2000;
+      final deletedId = session.newCardId()!;
+      await saveCard(session, id: deletedId);
+
+      final result = await session.deleteCard(deletedId);
+      expect((result as SessionOk).value, isA<CardDeleted>());
+      session.lock();
+
+      final again = (await s.unlock(_password) as UnlockSuccess).session;
+      final cards = (again.readCards() as SessionOk<List<VaultCard>>).value;
+      expect(cards.map((c) => c.id), [keptId]);
+      again.lock();
+    });
+
     test('ad07_card_write_failure_keeps_file_and_ram', () async {
       var failCards = false;
       final writer = AtomicFileWriter(

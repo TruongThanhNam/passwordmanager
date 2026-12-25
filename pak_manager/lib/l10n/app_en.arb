@@ -168,6 +168,10 @@
   "@commonSave": {
     "description": "common.save: right header button of the card form page-sheet (S9/S10); disabled until the required fields are filled."
   },
+  "commonOk": "OK",
+  "@commonOk": {
+    "description": "common.ok: only button of an alert-dialog that just reports something (card.deleteFailed)."
+  },
   "emptyCards": "No cards yet. Tap + to save your first login.",
   "@emptyCards": {
     "description": "empty.cards (FR-20): empty-state text centred on S7 when the vault has no card."
@@ -192,6 +196,22 @@
   "cardNewTitle": "New Card",
   "@cardNewTitle": {
     "description": "card.new.title: centred title of the S9 page-sheet; also the screen-reader label of the + button on S7."
+  },
+  "cardEditTitle": "Edit Card",
+  "@cardEditTitle": {
+    "description": "card.edit.title: centred title of the S10 page-sheet."
+  },
+  "cardMore": "More actions",
+  "@cardMore": {
+    "description": "card.more: screen-reader label of the ellipsis button on the S7 credential-card and of the S8 popup-menu it opens."
+  },
+  "cardMenuEdit": "Edit",
+  "@cardMenuEdit": {
+    "description": "card.menu (first item): S8 popup-menu item that opens the S10 form."
+  },
+  "cardMenuDelete": "Delete",
+  "@cardMenuDelete": {
+    "description": "card.menu (second item): S8 popup-menu item that opens the S13 confirmation."
   },
   "cardFieldTitle": "Title",
   "@cardFieldTitle": {
@@ -220,6 +240,27 @@
   "cardSaveFailed": "Couldn't save the card. Please try again.",
   "@cardSaveFailed": {
     "description": "card.saveFailed: inline-message in S9/S10 when writing the card failed or the vault would be too large; the form keeps what was typed and Save can be tapped again."
+  },
+  "cardDeleteTitle": "Delete \"{title}\"?",
+  "@cardDeleteTitle": {
+    "description": "card.delete.title: S13 alert-dialog title; title is the card title, cut with an ellipsis when long.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "cardDeleteBody": "This can't be undone.",
+  "@cardDeleteBody": {
+    "description": "card.delete.body: S13 alert-dialog body."
+  },
+  "cardDeleteConfirm": "Delete",
+  "@cardDeleteConfirm": {
+    "description": "card.delete.actions (right): S13 button that deletes the card; the left button is common.cancel."
+  },
+  "cardDeleteFailed": "Couldn't delete the card. Please try again.",
+  "@cardDeleteFailed": {
+    "description": "card.deleteFailed: title-only alert-dialog when writing the deletion failed; the card is kept."
   },
   "discardTitle": "Discard changes?",
   "@discardTitle": {

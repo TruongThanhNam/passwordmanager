@@ -136,6 +136,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get commonSave => 'Lưu';
 
   @override
+  String get commonOk => 'OK';
+
+  @override
   String get emptyCards =>
       'Chưa có card nào. Bấm + để lưu thông tin đăng nhập đầu tiên.';
 
@@ -152,6 +155,18 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get cardNewTitle => 'Card mới';
+
+  @override
+  String get cardEditTitle => 'Sửa card';
+
+  @override
+  String get cardMore => 'Thao tác khác';
+
+  @override
+  String get cardMenuEdit => 'Sửa';
+
+  @override
+  String get cardMenuDelete => 'Xóa';
 
   @override
   String get cardFieldTitle => 'Tiêu đề';
@@ -173,6 +188,20 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get cardSaveFailed => 'Không lưu được card. Hãy thử lại.';
+
+  @override
+  String cardDeleteTitle(String title) {
+    return 'Xóa card \"$title\"?';
+  }
+
+  @override
+  String get cardDeleteBody => 'Không thể hoàn tác.';
+
+  @override
+  String get cardDeleteConfirm => 'Xóa';
+
+  @override
+  String get cardDeleteFailed => 'Không xóa được card. Hãy thử lại.';
 
   @override
   String get discardTitle => 'Bỏ thay đổi?';

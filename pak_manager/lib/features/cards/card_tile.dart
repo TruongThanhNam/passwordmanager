@@ -58,7 +58,7 @@ String _shownNote(String note) =>
 /// Mật khẩu và Ghi chú hiển thị qua [SecretText] (AD-14, FR-64): không chọn,
 /// không kéo, bấm giữ không mở menu; lấy mật khẩu ra chỉ bằng Copy. Trạng
 /// thái hiện/mở rộng do nơi dùng giữ (`CardsScreen`), tile không có state.
-/// Nút ⋯ chưa mở S8 (3.5).
+/// Nút ⋯ (nhãn trợ năng `card.more`) gọi [onMore] để mở S8 (FR-23).
 class CardTile extends StatelessWidget {
   const CardTile({
     super.key,
@@ -69,6 +69,7 @@ class CardTile extends StatelessWidget {
     required this.onToggleNote,
     required this.onCopyUsername,
     required this.onCopyPassword,
+    required this.onMore,
   });
 
   final VaultCard card;
@@ -88,6 +89,9 @@ class CardTile extends StatelessWidget {
 
   /// Copy Mật khẩu gốc (kể cả khi đang ẩn).
   final VoidCallback onCopyPassword;
+
+  /// Bấm ⋯; tham số là context của nút, để đặt menu sát nút.
+  final ValueChanged<BuildContext> onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -122,25 +126,7 @@ class CardTile extends StatelessWidget {
                     ),
                   ),
                 ),
-                // Chưa có menu nên ẩn khỏi trình đọc màn hình (không để lộ
-                // một nút không tên, không làm gì); story 3.5 thêm nhãn khi
-                // có menu S8 (Sửa/Xóa).
-                ExcludeSemantics(
-                  child: CupertinoButton(
-                    key: const ValueKey('card.more'),
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size.square(PakSpacing.touchIcon),
-                    onPressed: _openMenu,
-                    child: Icon(
-                      CupertinoIcons.ellipsis,
-                      size: cardIconSize,
-                      color: CupertinoDynamicColor.resolve(
-                        PakColors.inkSecondary,
-                        context,
-                      ),
-                    ),
-                  ),
-                ),
+                _MoreButton(label: l10n.cardMore, onPressed: onMore),
               ],
             ),
           ),
@@ -197,9 +183,40 @@ class CardTile extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// Chưa làm gì cho tới story 3.5.
-  static void _openMenu() {}
+/// Nút ⋯ của hàng tiêu đề: icon [cardIconSize] `ink-secondary`, vùng chạm
+/// [PakSpacing.touchIcon]. Node trợ năng riêng (nút, nhãn `card.more`).
+class _MoreButton extends StatelessWidget {
+  const _MoreButton({required this.label, required this.onPressed});
+
+  final String label;
+
+  /// Nhận context của chính nút này.
+  final ValueChanged<BuildContext> onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    void press() => onPressed(context);
+    return Semantics(
+      container: true,
+      button: true,
+      label: label,
+      onTap: press,
+      excludeSemantics: true,
+      child: CupertinoButton(
+        key: const ValueKey('card.more'),
+        padding: EdgeInsets.zero,
+        minimumSize: const Size.square(PakSpacing.touchIcon),
+        onPressed: press,
+        child: Icon(
+          CupertinoIcons.ellipsis,
+          size: cardIconSize,
+          color: CupertinoDynamicColor.resolve(PakColors.inkSecondary, context),
+        ),
+      ),
+    );
+  }
 }
 
 /// Hàng field: nhãn footnote `ink-secondary` trên, giá trị dưới. Có

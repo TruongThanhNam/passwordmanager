@@ -45,6 +45,44 @@ Future<FakeCardStore> _openForm(
   return store;
 }
 
+const _editing = VaultCard(
+  id: 'cccccccc-0000-4000-8000-000000000001',
+  title: 'Hộp thư',
+  username: 'bob',
+  password: 'Fake-Old',
+  note: 'dòng 1\ndòng 2',
+  createdAt: 1,
+);
+
+/// Vào khung 3 tab với card [_editing] rồi mở S10 qua ⋯ → "Sửa".
+Future<FakeCardStore> _openEdit(
+  WidgetTester tester, {
+  Appearance appearance = Appearance.light,
+}) async {
+  usePhoneView(tester);
+  final service = FakeAccountService();
+  final store = FakeCardStore();
+  await pumpGateApp(tester, service: service, appearance: appearance);
+  await createAndEnterShell(
+    tester,
+    service,
+    fakeSession(null, store, const [_editing]),
+  );
+  await _reopenEdit(tester);
+  return store;
+}
+
+Future<void> _reopenEdit(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('card.more')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Sửa'));
+  await tester.pumpAndSettle();
+  expect(find.byType(CardFormSheet), findsOneWidget);
+}
+
+String _text(WidgetTester tester, String key) =>
+    tester.widget<EditableText>(_input(key)).controller.text;
+
 Finder _input(String key) => find.descendant(
   of: find.byKey(ValueKey(key)),
   matching: find.byType(EditableText),
@@ -690,5 +728,139 @@ void main() {
       _argb(password.decoration!.color),
       _argb(PakColors.surfaceSheetCell.darkColor),
     );
+  });
+
+  group('S10', () {
+    for (final appearance in [Appearance.light, Appearance.dark]) {
+      testWidgets('fr24_ux_dr01_edit_form_is_prefilled_${appearance.name}', (
+        tester,
+      ) async {
+        await _openEdit(tester, appearance: appearance);
+        final dark = appearance == Appearance.dark;
+        int pick(CupertinoDynamicColor c) =>
+            _argb(dark ? c.darkColor : c.color);
+
+        expect(find.text('Card mới'), findsNothing);
+        expect(
+          renderedTextColor(tester, 'Sửa card'),
+          pick(PakColors.inkPrimary),
+        );
+        // Đủ ba ô bắt buộc: "Lưu" bật ngay.
+        expect(renderedTextColor(tester, 'Lưu'), pick(PakColors.accent));
+        expect(_text(tester, 'card.field.title'), _editing.title);
+        expect(_text(tester, 'card.field.username'), _editing.username);
+        expect(_text(tester, 'card.field.password'), _editing.password);
+        expect(_text(tester, 'card.field.note'), _editing.note);
+        // Mật khẩu điền sẵn vẫn ẩn.
+        expect(
+          tester
+              .widget<EditableText>(_input('card.field.password'))
+              .obscureText,
+          isTrue,
+        );
+        expect(
+          _argb(
+            tester.widget<EditableText>(_input('card.field.title')).style.color,
+          ),
+          pick(PakColors.inkPrimary),
+        );
+      });
+    }
+
+    testWidgets('fr24_saving_unchanged_card_closes_without_write', (
+      tester,
+    ) async {
+      final store = await _openEdit(tester);
+      await tester.tap(find.byKey(const ValueKey('card.form.save')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CardFormSheet), findsNothing);
+      expect(store.writes, isEmpty);
+    });
+
+    testWidgets('fr24_ux_dr45_dirty_compares_with_initial_values', (
+      tester,
+    ) async {
+      final store = await _openEdit(tester);
+      Future<void> swipe() async {
+        await tester.drag(find.text('Sửa card'), const Offset(0, 400));
+        await tester.pumpAndSettle();
+      }
+
+      // Chưa đổi: Hủy, vuốt, Back đóng ngay.
+      final dismissals = <Future<void> Function()>[
+        () async {
+          await tester.tap(find.text('Hủy'));
+          await tester.pumpAndSettle();
+        },
+        swipe,
+        () => _back(tester),
+      ];
+      for (final dismiss in dismissals) {
+        await dismiss();
+        expect(find.byType(CardFormSheet), findsNothing);
+        expect(find.byType(PakAlertDialog), findsNothing);
+        await _reopenEdit(tester);
+      }
+
+      // Đổi từng ô (kể cả xóa trắng) là bẩn; gõ lại như cũ là sạch.
+      for (final (key, original) in [
+        ('card.field.title', _editing.title),
+        ('card.field.username', _editing.username),
+        ('card.field.password', _editing.password),
+        ('card.field.note', _editing.note),
+      ]) {
+        await _type(tester, key, '');
+        for (final dismiss in dismissals) {
+          await dismiss();
+          expect(find.text('Bỏ thay đổi?'), findsOneWidget, reason: key);
+          await tester.tap(find.text('Tiếp tục sửa'));
+          await tester.pumpAndSettle();
+        }
+        await _type(tester, key, original);
+      }
+      await _back(tester);
+      expect(find.byType(CardFormSheet), findsNothing);
+      expect(find.byType(PakAlertDialog), findsNothing);
+      expect(store.writes, isEmpty);
+    });
+
+    testWidgets('fr24_write_failure_keeps_data_and_save_retries_same_id', (
+      tester,
+    ) async {
+      final store = await _openEdit(tester);
+      store.result = const CardWriteFailure();
+      await _type(tester, 'card.field.username', 'carol');
+      await tester.tap(find.byKey(const ValueKey('card.form.save')));
+      await tester.pumpAndSettle();
+      expect(find.text(_saveFailed), findsOneWidget);
+      expect(_text(tester, 'card.field.username'), 'carol');
+
+      store.result = const CardWriteSuccess();
+      await tester.tap(find.byKey(const ValueKey('card.form.save')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CardFormSheet), findsNothing);
+      expect(store.writes, hasLength(2));
+      expect(store.writes.last.single.id, _editing.id);
+      expect(store.writes.last.single.createdAt, _editing.createdAt);
+      expect(store.writes.last.single.username, 'carol');
+    });
+
+    testWidgets('fr24_reverting_after_write_failure_still_writes', (
+      tester,
+    ) async {
+      final store = await _openEdit(tester);
+      store.result = const CardWriteFailure();
+      await _type(tester, 'card.field.username', 'carol');
+      await tester.tap(find.byKey(const ValueKey('card.form.save')));
+      await tester.pumpAndSettle();
+
+      store.result = const CardWriteSuccess();
+      await _type(tester, 'card.field.username', _editing.username);
+      await tester.tap(find.byKey(const ValueKey('card.form.save')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CardFormSheet), findsNothing);
+      expect(store.writes.last, [_editing]);
+      expect(store.writes, hasLength(2));
+    });
   });
 }
