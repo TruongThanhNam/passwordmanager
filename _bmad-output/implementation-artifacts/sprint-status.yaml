@@ -225,7 +225,7 @@ action_items:
     action: "Tách lớp kết quả khỏi account_service.dart và tách account_service_test.dart
       theo nhóm trước Epic 5; gom _readCapped/_deleteQuietly vào core/io"
     owner: "dev (Amelia)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-19-kéo-vòng-kiểm-máy-thật-nhỏ-lên-trước-khi"
     epic: 2
