@@ -11,6 +11,9 @@ import '../model/settings.dart';
 const double mediumStrengthBits = 50;
 const double highStrengthBits = 80;
 
+/// Số byte lấy mỗi lần từ [RandomSource]; thường một khối đủ cho một mật khẩu.
+const int _randomBlockBytes = 256;
+
 /// Sinh mật khẩu theo [criteria] (FR-29, FR-30, FR-32, AD-16): mỗi loại đang
 /// bật góp một ký tự, phần còn lại lấy đều từ hợp các loại, rồi xáo
 /// Fisher–Yates. Mọi lựa chọn lấy từ [random] qua [randomBelow].
@@ -30,13 +33,14 @@ String generatePassword(GenSettings criteria, RandomSource random) {
   final sets = _activeSets(criteria);
   final all = sets.join();
   final chars = Uint8List(length);
+  final bytes = _RandomBytes(random);
   try {
     for (var i = 0; i < length; i++) {
       final set = i < sets.length ? sets[i] : all;
-      chars[i] = set.codeUnitAt(randomBelow(random, set.length));
+      chars[i] = set.codeUnitAt(randomBelow(bytes.next, set.length));
     }
     for (var i = length - 1; i > 0; i--) {
-      final j = randomBelow(random, i + 1);
+      final j = randomBelow(bytes.next, i + 1);
       final swapped = chars[i];
       chars[i] = chars[j];
       chars[j] = swapped;
@@ -44,20 +48,44 @@ String generatePassword(GenSettings criteria, RandomSource random) {
     return String.fromCharCodes(chars);
   } finally {
     wipe(chars);
+    bytes.dispose();
   }
 }
 
-/// Số nguyên phân bố đều trong `[0, max)`, với `1 ≤ max ≤ 256`.
+/// Phát từng byte của [RandomSource], lấy theo khối [_randomBlockBytes].
+///
+/// Mỗi lần gọi libsodium cấp phát một vùng nhớ có trang bảo vệ, chỉ được giải
+/// phóng khi GC chạy, nên không gọi cho từng byte. Mỗi byte chỉ phát một lần;
+/// khối đã dùng được ghi đè bằng 0 (AD-22).
+final class _RandomBytes {
+  _RandomBytes(this._random);
+
+  final RandomSource _random;
+  Uint8List _block = Uint8List(0);
+  int _used = 0;
+
+  int next() {
+    if (_used == _block.length) {
+      wipe(_block);
+      _block = _random.bytes(_randomBlockBytes);
+      _used = 0;
+    }
+    return _block[_used++];
+  }
+
+  void dispose() => wipe(_block);
+}
+
+/// Số nguyên phân bố đều trong `[0, max)`, với `1 ≤ max ≤ 256`; [nextByte] trả
+/// một byte ngẫu nhiên mới ở mỗi lần gọi.
 ///
 /// Rejection sampling: bỏ các byte từ bội số lớn nhất của [max] không vượt
 /// quá 256 trở lên, nên phép chia lấy dư sau đó không thiên lệch.
-int randomBelow(RandomSource random, int max) {
+int randomBelow(int Function() nextByte, int max) {
   RangeError.checkValueInInterval(max, 1, 256, 'max');
   final limit = 256 - 256 % max;
   while (true) {
-    final buffer = random.bytes(1);
-    final byte = buffer[0];
-    wipe(buffer);
+    final byte = nextByte();
     if (byte < limit) {
       return byte % max;
     }

@@ -27,9 +27,30 @@ final class _SeededRandomSource implements RandomSource {
   }
 }
 
-QueueRandomSource _script(Iterable<int> bytes) => QueueRandomSource([
-  for (final b in bytes) Uint8List.fromList([b]),
+/// Cỡ khối mà bộ sinh lấy từ [RandomSource].
+const _blockBytes = 256;
+
+/// Nguồn chỉ có một khối, bắt đầu bằng [bytes]; phần còn lại là 255.
+QueueRandomSource _script(List<int> bytes) => QueueRandomSource([
+  Uint8List(_blockBytes)
+    ..fillRange(0, _blockBytes, 255)
+    ..setAll(0, bytes),
 ]);
+
+/// Trả đúng các khối đã cho, không sao chép, để kiểm việc xóa.
+final class _BlockRandomSource implements RandomSource {
+  _BlockRandomSource(this.blocks);
+
+  final List<Uint8List> blocks;
+  int served = 0;
+
+  @override
+  Uint8List bytes(int length) {
+    final block = blocks[served++];
+    expect(block, hasLength(length));
+    return block;
+  }
+}
 
 /// Mọi tổ hợp bật/tắt của 4 loại, ở độ dài [length].
 List<GenSettings> _allTypeCombinations(int length) => [
@@ -55,9 +76,9 @@ void main() {
         var rejected = 0;
         for (var byte = 0; byte < 256; byte++) {
           // Byte bị loại thì phải đọc thêm; byte 0 luôn được nhận.
-          final random = _script([byte, 0]);
-          final value = randomBelow(random, max);
-          if (random.requested.length == 2) {
+          final bytes = [byte, 0];
+          final value = randomBelow(() => bytes.removeAt(0), max);
+          if (bytes.isEmpty) {
             rejected++;
           } else {
             counts[value]++;
@@ -69,9 +90,9 @@ void main() {
     });
 
     test('ad16_random_below_rejects_max_outside_1_256', () {
-      expect(() => randomBelow(_script([0]), 0), throwsRangeError);
-      expect(() => randomBelow(_script([0]), 257), throwsRangeError);
-      expect(randomBelow(_script([255]), 256), 255);
+      expect(() => randomBelow(() => 0, 0), throwsRangeError);
+      expect(() => randomBelow(() => 0, 257), throwsRangeError);
+      expect(randomBelow(() => 255, 256), 255);
     });
   });
 
@@ -135,7 +156,7 @@ void main() {
           for (var k = 0; k < 2; k++) {
             final random = _script([0, 0, 0, 0, i, j, k]);
             seen.add(generatePassword(criteria, random));
-            expect(random.requested, List.filled(7, 1));
+            expect(random.requested, [_blockBytes]);
           }
         }
       }
@@ -144,6 +165,22 @@ void main() {
       expect(seen.map((p) => (p.split('')..sort()).join()).toSet(), {
         (['a', 'A', '0', '~']..sort()).join(),
       });
+    });
+
+    test('fr32_ad16_shuffle_covers_whole_password_within_bounds', () {
+      const criteria = GenSettings(
+        length: 6,
+        upper: false,
+        lower: true,
+        digits: true,
+        special: false,
+      );
+      // Trước khi xáo: a0bcde. Các byte xáo 5, 5, 4, 2 bằng hoặc vượt giới hạn
+      // i + 1 của bước đó, nên kết quả đổi nếu bốc j từ cả chuỗi (thiên lệch)
+      // hoặc chỉ xáo các ký tự bắt buộc.
+      final random = _script([0, 0, 1, 2, 3, 4, 0, 5, 5, 4, 2]);
+
+      expect(generatePassword(criteria, random), 'bdc0ea');
     });
 
     test('ad16_remaining_characters_come_from_union_of_types', () {
@@ -168,6 +205,28 @@ void main() {
 
       expect(random.buffers, isNotEmpty);
       expect(random.buffers.expand((b) => b), everyElement(0));
+    });
+
+    test('ad16_ad22_used_up_block_is_wiped_and_replaced', () {
+      const criteria = GenSettings(
+        length: 4,
+        upper: false,
+        lower: true,
+        digits: false,
+        special: false,
+      );
+      // Khối đầu toàn byte bị loại (255 ≥ 256 − 256 % 26), nên phải lấy khối
+      // thứ hai: a b c d, xáo giữ nguyên vị trí.
+      final random = _BlockRandomSource([
+        Uint8List(_blockBytes)..fillRange(0, _blockBytes, 255),
+        Uint8List(_blockBytes)
+          ..fillRange(0, _blockBytes, 255)
+          ..setAll(0, [0, 1, 2, 3, 3, 2, 1]),
+      ]);
+
+      expect(generatePassword(criteria, random), 'abcd');
+      expect(random.served, 2);
+      expect(random.blocks.expand((b) => b), everyElement(0));
     });
 
     test('fr29_length_outside_4_99_throws', () {

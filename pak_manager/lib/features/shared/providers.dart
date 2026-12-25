@@ -19,8 +19,9 @@ final accountServiceProvider = Provider<AccountService?>((ref) => null);
 /// dùng được (khi đó cũng không có phiên nào để copy).
 final clipboardServiceProvider = Provider<ClipboardService?>((ref) => null);
 
-/// Sinh mật khẩu và bộ tiêu chí dùng chung (FR-35); `null` khi lưu trữ hoặc
-/// Sodium không dùng được (khi đó cũng không có phiên nào).
+/// Sinh mật khẩu và bộ tiêu chí dùng chung (FR-35); `null` khi `main.dart`
+/// không nối được tài khoản: lưu trữ, Sodium, blocklist, `StrengthEstimator`,
+/// `LockoutGuard` hoặc bootstrap lỗi (khi đó cũng không có phiên nào).
 final generatorServiceProvider = Provider<GeneratorService?>((ref) => null);
 
 /// Luật mật khẩu chính; `null` khi `assets/blocklist.bloom` không đọc được
