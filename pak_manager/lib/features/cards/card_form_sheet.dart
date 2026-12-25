@@ -45,6 +45,9 @@ bool isBlank(String text) => text.trim().isEmpty;
 /// - Bản nháp (FR-26): mỗi thay đổi báo cho `VaultSession.updateDraft`, trả
 ///   mọi ô về giá trị ban đầu thì `discardDraft`; im lặng. Ghi ra đĩa là việc
 ///   của phiên, `dispose()` không đụng tới bản nháp.
+/// - Các ô dựng hết một lần, không dùng danh sách lazy: [SecretField] bị hủy
+///   khi cuộn xa sẽ xóa mật khẩu trong controller (AD-14). Vùng cuộn kết thúc
+///   ở mép trên bàn phím, nên con trỏ đang gõ không nằm sau bàn phím.
 class CardFormSheet extends ConsumerStatefulWidget {
   const CardFormSheet({
     super.key,
@@ -92,6 +95,9 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
 
   /// Lần Lưu gần nhất không ghi được.
   bool _failed = false;
+
+  /// Thông báo `card.saveFailed`, để cuộn tới khi nó hiện.
+  final _failedMessage = GlobalKey();
 
   List<TextEditingController> get _fields => [
     _title,
@@ -193,10 +199,27 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
           _failed = true;
         });
         _syncPolicy();
+        _revealFailure();
       case SessionLocked():
         // Phiên đã khóa: gate đang thay cả cây, không làm gì.
         break;
     }
+  }
+
+  /// Thông báo nằm dưới ô Ghi chú: Ghi chú dài thì nó ở ngoài màn hình.
+  void _revealFailure() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final message = _failedMessage.currentContext;
+      if (message != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            message,
+            duration: const Duration(milliseconds: 200),
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ),
+        );
+      }
+    });
   }
 
   @override
@@ -262,71 +285,81 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
               ),
             ),
             Expanded(
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  PakSpacing.margin,
-                  formFirstLabelTop,
-                  PakSpacing.margin,
-                  PakSpacing.s5 + bottomInset,
-                ),
-                children: [
-                  LabeledFormField(
-                    label: l10n.cardFieldTitle,
-                    field: _PlainField(
-                      key: const ValueKey('card.field.title'),
-                      controller: _title,
-                      placeholder: l10n.cardRequired,
-                      enabled: !_busy,
-                      onChanged: (_) => _changed(),
-                      onSubmitted: (_) => _usernameFocus.requestFocus(),
-                    ),
+              child: Padding(
+                padding: EdgeInsets.only(bottom: bottomInset),
+                child: SingleChildScrollView(
+                  // Form ngắn vẫn kéo được: vuốt xuống để đóng dựa vào thông
+                  // báo cuộn.
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    PakSpacing.margin,
+                    formFirstLabelTop,
+                    PakSpacing.margin,
+                    PakSpacing.s5,
                   ),
-                  const SizedBox(height: formLabelTop),
-                  LabeledFormField(
-                    label: l10n.cardFieldUsername,
-                    field: _PlainField(
-                      key: const ValueKey('card.field.username'),
-                      controller: _username,
-                      focusNode: _usernameFocus,
-                      placeholder: l10n.cardRequired,
-                      enabled: !_busy,
-                      onChanged: (_) => _changed(),
-                      onSubmitted: (_) => _passwordFocus.requestFocus(),
-                    ),
-                  ),
-                  const SizedBox(height: formLabelTop),
-                  SecretField(
-                    key: const ValueKey('card.field.password'),
-                    controller: _password,
-                    focusNode: _passwordFocus,
-                    label: l10n.cardFieldPassword,
-                    placeholder: l10n.cardRequired,
-                    enabled: !_busy,
-                    textInputAction: TextInputAction.next,
-                    revealLabel: l10n.pwReveal,
-                    hideLabel: l10n.pwHide,
-                    onChanged: (_) => _changed(),
-                    onSubmitted: (_) => _noteFocus.requestFocus(),
-                  ),
-                  const SizedBox(height: formLabelTop),
-                  SecretNoteField(
-                    key: const ValueKey('card.field.note'),
-                    controller: _note,
-                    focusNode: _noteFocus,
-                    label: l10n.cardFieldNote,
-                    enabled: !_busy,
-                    onChanged: (_) => _changed(),
-                  ),
-                  if (_failed)
-                    // Live region: VoiceOver/TalkBack đọc ngay khi hiện.
-                    Semantics(
-                      liveRegion: true,
-                      child: InlineMessage(
-                        l10n.cardSaveFailed,
-                        inset: PakSpacing.cellInset,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      LabeledFormField(
+                        label: l10n.cardFieldTitle,
+                        field: _PlainField(
+                          key: const ValueKey('card.field.title'),
+                          controller: _title,
+                          placeholder: l10n.cardRequired,
+                          enabled: !_busy,
+                          onChanged: (_) => _changed(),
+                          onSubmitted: (_) => _usernameFocus.requestFocus(),
+                        ),
                       ),
-                    ),
-                ],
+                      const SizedBox(height: formLabelTop),
+                      LabeledFormField(
+                        label: l10n.cardFieldUsername,
+                        field: _PlainField(
+                          key: const ValueKey('card.field.username'),
+                          controller: _username,
+                          focusNode: _usernameFocus,
+                          placeholder: l10n.cardRequired,
+                          enabled: !_busy,
+                          onChanged: (_) => _changed(),
+                          onSubmitted: (_) => _passwordFocus.requestFocus(),
+                        ),
+                      ),
+                      const SizedBox(height: formLabelTop),
+                      SecretField(
+                        key: const ValueKey('card.field.password'),
+                        controller: _password,
+                        focusNode: _passwordFocus,
+                        label: l10n.cardFieldPassword,
+                        placeholder: l10n.cardRequired,
+                        enabled: !_busy,
+                        textInputAction: TextInputAction.next,
+                        revealLabel: l10n.pwReveal,
+                        hideLabel: l10n.pwHide,
+                        onChanged: (_) => _changed(),
+                        onSubmitted: (_) => _noteFocus.requestFocus(),
+                      ),
+                      const SizedBox(height: formLabelTop),
+                      SecretNoteField(
+                        key: const ValueKey('card.field.note'),
+                        controller: _note,
+                        focusNode: _noteFocus,
+                        label: l10n.cardFieldNote,
+                        enabled: !_busy,
+                        onChanged: (_) => _changed(),
+                      ),
+                      if (_failed)
+                        // Live region: VoiceOver/TalkBack đọc ngay khi hiện.
+                        Semantics(
+                          key: _failedMessage,
+                          liveRegion: true,
+                          child: InlineMessage(
+                            l10n.cardSaveFailed,
+                            inset: PakSpacing.cellInset,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],

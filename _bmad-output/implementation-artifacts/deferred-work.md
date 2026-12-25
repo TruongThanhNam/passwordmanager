@@ -341,6 +341,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: Form sheet tablet của `ModalPresenter` (`_FormSheetRoute`) căn giữa toàn màn và không đệm `viewInsets`, còn `CardFormSheet` cộng cả chiều cao bàn phím vào đệm dưới của danh sách; khi bàn phím mở, phần dưới form (ô Ghi chú, `card.saveFailed`) có thể nằm sau bàn phím.
   evidence: Medium chưa kiểm chứng (maybe-false, review story 3.1). Cần thử iPad ngang (cao 768) với `--flavor dev`: mở S9, focus ô Ghi chú, xem ô có nằm trên bàn phím không. Nếu bị che: route đệm `MediaQuery.viewInsetsOf(context).bottom` (hoặc dời hộp lên) và bỏ đệm bàn phím trong danh sách khi ở dáng tablet; gộp vào vòng kiểm máy thật (retro Epic 2 item 19).
+  status: done — 2026-12-25 — SHA 293d4b9 (retro Epic 3, A3): form sheet tablet nằm trọn trên bàn phím, vùng cuộn của form dừng ở mép bàn phím. Test `fr21_note_caret_stays_above_keyboard_tablet`. Xác nhận trên iPad thật ở story 7.1.
 
 ## Deferred from: code review of spec-3-1-tao-card-moi-va-xem-danh-sach-card.md, vòng 2 (2026-11-28)
 

@@ -1322,6 +1322,10 @@ So that tôi không mất card đang tạo dở khi phải rời app vài phút 
 **When** người dùng mở form card khác (fab-new-card hoặc "Sửa") và thay đổi field đầu tiên
 **Then** bản nháp cũ bị thay bằng bản nháp của form mới; đóng form khi chưa đổi gì thì bản nháp cũ còn (người dùng, 2026-12-25)
 
+**Given** đã có bản nháp sửa của một card (sau Back ở S6)
+**When** chọn "Sửa" trên chính card đó
+**Then** S10 mở với dữ liệu nháp, không hỏi lại S6 (người dùng, 2026-12-25; retro Epic 3, A4)
+
 ## Epic 4: Tạo mật khẩu mạnh và Recent
 
 Người dùng tạo mật khẩu ở tab Tạo mật khẩu và trong sheet của form card (Use Password); mật khẩu đã copy được giữ trong Recent 72 giờ để lấy lại sau khi đăng ký ở app khác. Hoàn thành UJ-2.
@@ -1798,6 +1802,7 @@ So that những tiêu chí chỉ kiểm được trên thiết bị thật (TC-1
 - **Clipboard:** iOS hết hạn theo cài đặt và không đồng bộ Universal Clipboard; Android 13+ che nội dung trong bản xem trước, xóa khi quay lại app quá hạn; không hiện thông báo "đã dán từ clipboard" khi app kiểm tra
 - **`bootId`:** `kern.bootsessionuuid` trên iPhone thật đổi sau khi khởi động lại
 - **FR-11:** trên cả iOS và Android, với một tài khoản có card và đang ở trạng thái sai 5–9 lần (đang chờ), gỡ app rồi cài lại; xác nhận app hiện S1 (chưa có tài khoản), bộ đếm sai về 0, không còn card, Recent, bản nháp hay ngày export cũ, và trên iOS không còn mục Keychain nào sót lại
+- **Các mục dời từ vòng kiểm máy thật của retro Epic 2 và 3** (người dùng, 2026-12-25: không có thiết bị trước Epic 4): `DW-2.4-1`, `DW-2.4-2`, `DW-2.5-1`, `DW-2.5-3`, `DW-2.5-4`, `DW-3.1-5`, `DW-3.1-6`, `DW-3.3-1`, `DW-3.4-2`; form card với Ghi chú dài: mật khẩu còn nguyên sau khi cuộn và con trỏ luôn nằm trên bàn phím (retro Epic 3, A1, A3)
 
 **Given** một bản phát hành sắp được đẩy lên store
 **When** còn mục nào trong checklist chưa đạt

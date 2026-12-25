@@ -58,18 +58,49 @@ const _editing = VaultCard(
 Future<FakeCardStore> _openEdit(
   WidgetTester tester, {
   Appearance appearance = Appearance.light,
+  VaultCard card = _editing,
+  bool tablet = false,
 }) async {
-  usePhoneView(tester);
+  tablet ? useTabletView(tester) : usePhoneView(tester);
   final service = FakeAccountService();
   final store = FakeCardStore();
   await pumpGateApp(tester, service: service, appearance: appearance);
-  await createAndEnterShell(
-    tester,
-    service,
-    fakeSession(null, store, const [_editing]),
-  );
+  await createAndEnterShell(tester, service, fakeSession(null, store, [card]));
   await _reopenEdit(tester);
   return store;
+}
+
+/// Ghi chú dài hơn nhiều lần màn hình.
+final _longNote = [for (var i = 1; i <= 60; i++) 'dòng $i'].join('\n');
+
+final _longCard = VaultCard(
+  id: _editing.id,
+  title: _editing.title,
+  username: _editing.username,
+  password: _editing.password,
+  note: _longNote,
+  createdAt: _editing.createdAt,
+);
+
+/// Vùng cuộn của form (không phải vùng cuộn bên trong ô chữ).
+ScrollPosition _formScroll(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(CardFormSheet),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    )
+    .position;
+
+/// Đáy con trỏ của ô Ghi chú, theo tọa độ màn hình.
+double _noteCaretBottom(WidgetTester tester) {
+  final editable = tester
+      .state<EditableTextState>(_input('card.field.note'))
+      .renderEditable;
+  final caret = editable.getLocalRectForCaret(editable.selection!.extent);
+  return editable.localToGlobal(caret.bottomLeft).dy;
 }
 
 Future<void> _reopenEdit(WidgetTester tester) async {
@@ -863,4 +894,80 @@ void main() {
       expect(store.writes, hasLength(2));
     });
   });
+
+  // Retro Epic 3, A1: hàng Mật khẩu từng bị hủy khi cuộn xa, làm trống
+  // controller mà form còn dùng.
+  testWidgets('fr26_ad14_scrolling_long_note_keeps_password_and_draft', (
+    tester,
+  ) async {
+    final store = await _openEdit(tester, card: _longCard);
+    final password = tester
+        .widget<SecretField>(find.byKey(const ValueKey('card.field.password')))
+        .controller;
+
+    _formScroll(tester).jumpTo(_formScroll(tester).maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(password.text, 'Fake-Old');
+
+    await _type(tester, 'card.field.note', '$_longNote thêm');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(store.draftOnDisk!.password, 'Fake-Old');
+    expect(store.draftOnDisk!.note, '$_longNote thêm');
+
+    await tester.tap(find.byKey(const ValueKey('card.form.save')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CardFormSheet), findsNothing);
+    expect(store.writes.single.single.password, 'Fake-Old');
+    expect(store.writes.single.single.note, '$_longNote thêm');
+  });
+
+  testWidgets('fr24_save_failed_is_scrolled_into_view_with_long_note', (
+    tester,
+  ) async {
+    final store = await _openEdit(tester, card: _longCard);
+    store.result = const CardWriteFailure();
+    await _type(tester, 'card.field.title', 'Hộp thư 2');
+    await tester.tap(find.byKey(const ValueKey('card.form.save')));
+    await tester.pumpAndSettle();
+
+    final message = tester.getRect(find.text(_saveFailed));
+    final sheet = tester.getRect(find.byType(CardFormSheet));
+    expect(message.bottom, lessThanOrEqualTo(sheet.bottom));
+    expect(message.top, greaterThan(sheet.top + cardFormHeaderHeight));
+  });
+
+  for (final tablet in [false, true]) {
+    final name = tablet ? 'tablet' : 'phone';
+    testWidgets('fr21_note_caret_stays_above_keyboard_$name', (tester) async {
+      await _openEdit(tester, tablet: tablet);
+      final view = tester.view;
+      const keyboard = 400.0;
+      view.viewInsets = FakeViewPadding(
+        bottom: keyboard * view.devicePixelRatio,
+      );
+      addTearDown(view.reset);
+      await tester.pumpAndSettle();
+      await tester.showKeyboard(_input('card.field.note'));
+
+      final keyboardTop =
+          view.physicalSize.height / view.devicePixelRatio - keyboard;
+      var text = '';
+      for (var i = 1; i <= 40; i++) {
+        text += 'dòng $i\n';
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          _noteCaretBottom(tester),
+          lessThanOrEqualTo(keyboardTop),
+          reason: 'dòng $i',
+        );
+      }
+    });
+  }
 }

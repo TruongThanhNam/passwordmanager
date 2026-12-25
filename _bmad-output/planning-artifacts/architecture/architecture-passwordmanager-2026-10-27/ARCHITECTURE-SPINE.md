@@ -215,7 +215,7 @@ flowchart TD
     - không autofill hints;
     - `autocorrect=false`, `enableSuggestions=false`, `enableIMEPersonalizedLearning=false` (cờ này chỉ có tác dụng trên Android);
     - không có menu Copy/Cut, vẫn cho Dán;
-    - `controller.clear()` trong `dispose()`.
+    - `controller.clear()` trong `dispose()`. Vì vậy không đặt `SecretField` hay ô Ghi chú trong danh sách lazy (`ListView`, sliver): hàng cuộn ra xa bị hủy và làm trống controller mà màn còn dùng (retro Epic 3, A1).
   - Ô mật khẩu chính và export giữ nguyên ký tự không ASCII khi gõ và báo lỗi qua `PasswordPolicy`.
   - `SecretText` không cho chọn, không cho kéo thả.
   - Không dùng `CupertinoTextField` trực tiếp cho bí mật. Nếu tắt đề nghị lưu mật khẩu của iOS cần native thì phải sửa AD-11.

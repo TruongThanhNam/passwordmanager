@@ -47,6 +47,7 @@ late FakeClipboardPort _port;
 Future<SessionGateState> _enter(
   WidgetTester tester, {
   Appearance appearance = Appearance.light,
+  List<VaultCard> cards = const [_card],
 }) async {
   usePhoneView(tester);
   _port = FakeClipboardPort();
@@ -68,7 +69,7 @@ Future<SessionGateState> _enter(
   await createAndEnterShell(
     tester,
     service,
-    fakeSession(null, FakeCardStore(), [_card]),
+    fakeSession(null, FakeCardStore(), cards),
   );
   return tester.state<SessionGateState>(find.byType(SessionGate));
 }
@@ -335,5 +336,41 @@ void main() {
     // Khóa ở tiền cảnh xóa clipboard của app.
     expect(_port.clears, [nonce]);
     await tester.pumpAndSettle();
+  });
+
+  // UJ-1: tìm → copy tên đăng nhập → sang app khác → quay lại → copy mật
+  // khẩu. Card đích không đứng đầu danh sách chưa lọc.
+  testWidgets('uj01_fr19_fr64_copy_after_search_copies_the_shown_card', (
+    tester,
+  ) async {
+    const other = VaultCard(
+      id: 'cccccccc-0000-4000-8000-000000000002',
+      title: 'Ngân hàng',
+      username: 'khac@example.com',
+      password: 'Fake-Pass-Other',
+      note: '',
+      createdAt: 2000,
+    );
+    await _enter(tester, cards: const [other, _card]);
+    await tester.enterText(find.byKey(const ValueKey('cards.search')), 'face');
+    await tester.pump();
+    expect(find.byType(CardTile), findsOneWidget);
+
+    await tester.tap(_copyUsername);
+    await tester.pumpAndSettle();
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.byType(CardTile), findsOneWidget);
+    await tester.tap(_copyPassword);
+    await tester.pumpAndSettle();
+
+    expect(_port.copies.map((c) => c.value), [_card.username, _card.password]);
   });
 }

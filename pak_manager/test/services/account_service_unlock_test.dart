@@ -134,31 +134,28 @@ void main() {
     String recentJson({required int password}) =>
         '{"v":1,"items":[{"password":"${'x' * password}","recordedAt":1}]}';
 
-    test(
-      'fr03_ad05_correctaccountPassword_unlocks_with_decrypted_data',
-      () async {
-        installVault();
-        final before = snapshot();
-        final s = realService();
-        await s.bootstrap();
+    test('fr03_ad05_correct_password_unlocks_with_decrypted_data', () async {
+      installVault();
+      final before = snapshot();
+      final s = realService();
+      await s.bootstrap();
 
-        final result = await s.unlock(fixturePw);
+      final result = await s.unlock(fixturePw);
 
-        expect(result, isA<UnlockSuccess>());
-        final session = (result as UnlockSuccess).session;
-        expect(
-          (session.readCards() as SessionOk).value,
-          fixtureCards.reversed.toList(),
-        );
-        expect((session.readRecent() as SessionOk).value, fixtureRecent);
-        expect(derives, 1);
-        expectKeksDisposed();
-        expect(snapshot(), before);
-        expect(diskFailCount(), 0);
-        expect(s.attemptsLeft, 10);
-        session.lock();
-      },
-    );
+      expect(result, isA<UnlockSuccess>());
+      final session = (result as UnlockSuccess).session;
+      expect(
+        (session.readCards() as SessionOk).value,
+        fixtureCards.reversed.toList(),
+      );
+      expect((session.readRecent() as SessionOk).value, fixtureRecent);
+      expect(derives, 1);
+      expectKeksDisposed();
+      expect(snapshot(), before);
+      expect(diskFailCount(), 0);
+      expect(s.attemptsLeft, 10);
+      session.lock();
+    });
 
     // Retro Epic 1, mục 8: máy không cấp nổi 64 MiB lúc hiệu chỉnh nên tạo
     // tài khoản ở sàn; mở khóa sau đó dùng đúng tham số trong header, bằng
@@ -191,7 +188,7 @@ void main() {
       expectKeksDisposed();
     });
 
-    test('fr03_ad05_wrongaccountPassword_is_wrong_not_corrupt', () async {
+    test('fr03_ad05_wrong_password_is_wrong_not_corrupt', () async {
       installVault();
       final before = snapshot();
       final s = realService();
@@ -366,7 +363,7 @@ void main() {
       expect(diskState().wiping, isFalse);
     });
 
-    test('fr04_ad08_tenth_correctaccountPassword_logs_in_normally', () async {
+    test('fr04_ad08_tenth_correct_password_logs_in_normally', () async {
       installVault();
       writeGuard(9);
       final s = realService();
@@ -953,7 +950,7 @@ void main() {
     };
     for (final MapEntry(key: name, value: files) in corruptData.entries) {
       test(
-        'fr07_ad08_ad25_tc06_correctaccountPassword_bad_data_is_corrupt_and_resets_$name',
+        'fr07_ad08_ad25_tc06_correct_password_bad_data_is_corrupt_and_resets_$name',
         () async {
           installVault(files());
           writeGuard(3);
@@ -1167,7 +1164,7 @@ void main() {
       expect(await pending, isA<UnlockRetry>());
     });
 
-    test('ad22_unlock_wipesaccountPassword_bytes', () async {
+    test('ad22_unlock_wipes_password_bytes', () async {
       installVault();
       final seen = <Uint8List>[];
       final sync = RecordingFileSync();

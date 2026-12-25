@@ -77,7 +77,8 @@ enum _CardAction { edit, delete }
 ///
 /// Bản nháp (FR-26, UX-DR44): phiên mở ra đã có bản nháp thì hỏi S6 trước khi
 /// hiện danh sách (nền chỉ có khung, không danh sách, không empty-state).
-/// "Tiếp tục" mở S9/S10 với dữ liệu nháp, "Bỏ bản nháp" xóa, Back giữ.
+/// "Tiếp tục" mở S9/S10 với dữ liệu nháp, "Bỏ bản nháp" xóa, Back giữ; sau
+/// đó "Sửa" trên chính card của bản nháp mở lại bản nháp.
 ///
 /// Copy (FR-64, FR-65) ghi qua `clipboardServiceProvider`; [Copied] thì hiện
 /// toast `toast.copied` qua `toastProvider`, [CopyFailed] thì im lặng.
@@ -323,7 +324,14 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
     }
     switch (action) {
       case _CardAction.edit:
-        await _showForm(card.id, initial: card);
+        // Bản nháp sửa của chính card này (giữ lại sau Back ở S6): làm tiếp,
+        // không để ký tự gõ đầu tiên đè mất nó.
+        final kept = _currentDraft();
+        final own =
+            kept != null &&
+            kept.mode == CardDraftMode.edit &&
+            kept.cardId == card.id;
+        await _showForm(card.id, initial: card, draft: own ? kept : null);
       case _CardAction.delete:
         await _deleteCard(card);
       case null:

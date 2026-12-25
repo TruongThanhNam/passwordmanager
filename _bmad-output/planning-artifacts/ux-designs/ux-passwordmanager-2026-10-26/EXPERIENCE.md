@@ -271,7 +271,7 @@ Bảng này mô tả hành vi; thị giác ở `DESIGN.md` › Components, tên 
 | Bị khóa (Tự khóa / hết phiên / Khóa Vault) | Mọi surface → S3 | Gỡ toàn bộ sheet và dialog, về S3, không thông báo lý do. Clipboard: FR-65 — xem Bảo mật hiển thị & phiên. Form card đang mở → đã có bản nháp (FR-26). |
 | Khóa khi đang ghi | S20, S22, S26 | Hoàn tất (hoặc hoàn tác) thao tác ghi với activity-indicator, rồi mới về S3 (FR-16). |
 | Khóa khi chưa ghi | S21, S24, S25 | Thao tác bị hủy, dữ liệu giữ nguyên (FR-16). |
-| Có bản nháp | Sau đăng nhập → S6 | Hỏi "Tiếp tục bản nháp?" trước khi hiện danh sách. "Tiếp tục" → mở S9 hoặc S10 đúng loại với dữ liệu nháp (sheet tạo mật khẩu không được khôi phục [ASSUMPTION]). "Bỏ bản nháp" → hủy. |
+| Có bản nháp | Sau đăng nhập → S6 | Hỏi "Tiếp tục bản nháp?" trước khi hiện danh sách. "Tiếp tục" → mở S9 hoặc S10 đúng loại với dữ liệu nháp (sheet tạo mật khẩu không được khôi phục [ASSUMPTION]). "Bỏ bản nháp" → hủy. Back giữ bản nháp; sau đó "Sửa" trên chính card của bản nháp mở S10 với dữ liệu nháp, không hỏi lại (người dùng, 2026-12-25). |
 | Bản nháp hỏng | S3 → S7 | File bản nháp không đọc được: vào vault bình thường, không hỏi, không báo (người dùng, 2026-12-25). |
 | Chưa có card | S7 | empty-state `empty.cards` (FR-20); search-bar vẫn hiện; FAB vẫn hiện. |
 | Tìm kiếm không có kết quả | S7 | empty-state `empty.search` thay danh sách; không gợi ý, không nút tạo card. search-bar giữ từ khóa và có nút xóa (x). |
@@ -280,7 +280,7 @@ Bảng này mô tả hành vi; thị giác ở `DESIGN.md` › Components, tên 
 | Ghi chú thu gọn / mở rộng | credential-card | ≤ 3 dòng + "…" / toàn bộ (FR-17). Ghi chú ≤ 3 dòng: bấm không có tác dụng. |
 | Form trống / có thay đổi | S9, S10 | Sau mỗi thay đổi, app tự lưu bản nháp mã hóa, im lặng, không chỉ báo [ASSUMPTION]. "Lưu" vô hiệu khi thiếu Tiêu đề / Tên đăng nhập / Mật khẩu (FR-22). |
 | Lưu card | S9, S10 | Đóng sheet; card mới nằm trên cùng; bản nháp bị hủy (FR-26). Không toast [ASSUMPTION]. |
-| Lưu card không được | S9, S10 | Ghi lỗi hoặc vault vượt trần kích thước: sheet không đóng, giữ nguyên dữ liệu đã nhập, inline-message `card.saveFailed`; "Lưu" bấm lại được (ghi lại cùng card, không tạo card trùng). Đang ghi: "Hủy", "Lưu", vuốt xuống và Back bị chặn. |
+| Lưu card không được | S9, S10 | Ghi lỗi hoặc vault vượt trần kích thước: sheet không đóng, giữ nguyên dữ liệu đã nhập, inline-message `card.saveFailed`; "Lưu" bấm lại được (ghi lại cùng card, không tạo card trùng). Ghi chú dài thì form tự cuộn tới thông báo. Đang ghi: "Hủy", "Lưu", vuốt xuống và Back bị chặn. |
 | Xóa card không được | S13 → S7 | Ghi lỗi: S13 đã đóng, card còn nguyên, alert-dialog `card.deleteFailed` với một nút "OK"; Back = OK. |
 | Generator lần đầu | S14, S11 | Mọi loại bật, độ dài 16 (FR-35). |
 | Độ mạnh | S11 | "Password strength: Low / Medium / High" theo FR-34; chỉ chữ. Màn S14 **không** có nhãn này (FR-28). |
