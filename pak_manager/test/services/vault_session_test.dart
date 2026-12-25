@@ -404,6 +404,127 @@ void main() {
       session.lock();
     });
   });
+
+  group('deleteCard (story 3.5)', () {
+    VaultCard at(int n) => VaultCard(
+      id: '$n$n$n$n$n$n$n$n-0000-4000-8000-000000000000',
+      title: 'Thẻ $n',
+      username: 'u',
+      password: 'Fake-$n',
+      note: '',
+      createdAt: n,
+    );
+    final cards = [at(3), at(2), at(1)];
+
+    VaultSession storeSession(CardStorePort? store) => VaultSession(
+      dek: FakeSecureKey(),
+      cards: cards,
+      recent: const [],
+      cardStore: store,
+    );
+
+    List<VaultCard> cardsOf(VaultSession session) =>
+        (session.readCards() as SessionOk<List<VaultCard>>).value;
+
+    test('fr25_ad07_delete_writes_once_then_updates_ram', () async {
+      final store = FakeCardStore()..hold = Completer<void>();
+      final session = storeSession(store);
+      var changes = 0;
+      final sub = session.cardsChanged.listen((_) => changes++);
+
+      final pending = session.deleteCard(cards[1].id);
+      await pumpEventQueue();
+      // Đang ghi: RAM chưa đổi.
+      expect(cardsOf(session), cards);
+      expect(changes, 0);
+      store.hold!.complete();
+
+      expect((await pending as SessionOk).value, isA<CardDeleted>());
+      expect(store.writes, [
+        [cards[0], cards[2]],
+      ]);
+      expect(cardsOf(session), [cards[0], cards[2]]);
+      expect(() => cardsOf(session).clear(), throwsUnsupportedError);
+      expect(changes, 1);
+      await sub.cancel();
+      session.lock();
+    });
+
+    test('fr25_deleting_missing_id_is_deleted_without_io', () async {
+      final store = FakeCardStore();
+      final session = storeSession(store);
+      await session.deleteCard(cards[0].id);
+
+      final again = await session.deleteCard(cards[0].id);
+
+      expect((again as SessionOk).value, isA<CardDeleted>());
+      expect(store.writes, hasLength(1));
+      session.lock();
+    });
+
+    for (final (name, write) in [
+      ('failure', const CardWriteFailure()),
+      ('too_large', const CardWriteTooLarge()),
+    ]) {
+      test('fr25_ad07_delete_${name}_keeps_card_and_retries', () async {
+        final store = FakeCardStore()..result = write;
+        final session = storeSession(store);
+        var changes = 0;
+        final sub = session.cardsChanged.listen((_) => changes++);
+
+        final result = await session.deleteCard(cards[0].id);
+
+        expect((result as SessionOk).value, isA<CardDeleteFailed>());
+        expect(store.writes, hasLength(1));
+        expect(cardsOf(session), cards);
+        expect(changes, 0);
+
+        store.result = const CardWriteSuccess();
+        await session.deleteCard(cards[0].id);
+        expect(cardsOf(session), [cards[1], cards[2]]);
+        await sub.cancel();
+        session.lock();
+      });
+    }
+
+    test('ad03_delete_with_throwing_or_missing_store_fails', () async {
+      for (final store in [_ThrowingStore(), null]) {
+        final session = storeSession(store);
+        final result = await session.deleteCard(cards[0].id);
+        expect((result as SessionOk).value, isA<CardDeleteFailed>());
+        expect(cardsOf(session), cards);
+        session.lock();
+      }
+    });
+
+    test('ad03_delete_after_lock_is_locked_without_io', () async {
+      final store = FakeCardStore();
+      final session = storeSession(store)..lock();
+
+      expect(
+        await session.deleteCard(cards[0].id),
+        isA<SessionLocked<CardDeleteResult>>(),
+      );
+      expect(store.writes, isEmpty);
+    });
+
+    test('ad03_lock_during_delete_leaves_ram_empty', () async {
+      final store = FakeCardStore()..hold = Completer<void>();
+      final session = storeSession(store);
+      var changes = 0;
+      session.cardsChanged.listen((_) => changes++);
+      final pending = session.deleteCard(cards[0].id);
+      await pumpEventQueue();
+      expect(store.writes, hasLength(1));
+
+      session.lock();
+      store.hold!.complete();
+
+      expect((await pending as SessionOk).value, isA<CardDeleted>());
+      expect(session.readCards(), isA<SessionLocked<List<VaultCard>>>());
+      expect(changes, 0);
+    });
+  });
 }
 
 /// `CardStorePort` mà `write` ném.

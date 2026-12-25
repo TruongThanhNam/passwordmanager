@@ -391,6 +391,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
   summary: Đang có từ khóa mà tạo card mới có tiêu đề không khớp thì sau khi Lưu, card không hiện trong danh sách; người dùng có thể tưởng lưu lỗi và tạo card trùng.
   evidence: Medium (review story 3.4, blind-hunter). Đúng theo đặc tả hiện tại (UX-DR46, EXPERIENCE search-bar - từ khóa chỉ mất khi khóa; lưu xong không toast). Cần quyết định UX - xóa từ khóa khi card vừa lưu không khớp, hoặc giữ nguyên. Nên quyết cùng story 3.5 (sửa tiêu đề cũng làm card rời kết quả lọc).
+  status: đã sửa ở story 3.5, chờ SHA commit để chuyển `done` — người dùng quyết 2026-12-25: card vừa lưu (S9, S10) không khớp thì xóa từ khóa, khớp thì giữ; UX-DR46 và EXPERIENCE đã sửa. Test `fr19_fr21_ux_dr46_non_matching_new_card_clears_query`, `fr24_ux_dr46_non_matching_edit_clears_query`.
 
 ## Deferred from: code review of spec-3-4-tim-card-theo-tieu-de.md, vòng 2 (2026-12-25)
 
@@ -398,3 +399,10 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
   summary: (Chưa xác minh; nếu đúng thì medium) `enableSuggestions: false` ở ô tìm kiếm S7 và ô Tiêu đề/Tên đăng nhập của form card khiến engine Android đặt `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`; một số bàn phím có thể tắt ghép Telex/VNI, nên gõ "ngaan hangf" giữ nguyên chữ thô và không khớp card nào.
   evidence: Review story 3.4 vòng 2 (blind-hunter). Đã xác nhận cờ trong `TextInputPlugin.java` của engine (dòng 294-297); chưa thử bàn phím. Kết luận được bằng cách gõ Telex và VNI với Gboard và Laban Key trên máy Android thật. Nếu hỏng thì cân nhắc bật lại gợi ý ở các ô này, chỉ giữ `enableIMEPersonalizedLearning = false`. Gõ không dấu vẫn tìm được. Làm cùng bộ nghiệm thu trên máy thật (story 7.1).
+
+## Deferred from: review of spec-3-5-sua-va-xoa-card.md (2026-12-25)
+
+- id: DW-3.5-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-5-sua-va-xoa-card.md`
+  summary: Lỗi `fsyncDirectory` sau khi `rename` đã xong bị báo thành `CardWriteFailure` như thể file `cards` cũ còn nguyên. RAM giữ danh sách cũ còn đĩa đã mang danh sách mới, nên sau khi lưu lỗi rồi bấm Hủy, bản sửa (hoặc card mới) đã bỏ vẫn hiện ra ở lần mở khóa sau; xóa báo lỗi thì card biến mất ở lần mở khóa sau.
+  evidence: Medium, hiếm (review story 3.5, blind-hunter và edge-case-hunter; đọc code, chưa tái hiện). Có từ story 3.1. `AtomicWriteError.io` trong `atomic_file_writer.dart` ghi rõ trường hợp này, `_VaultCardStore.write` trong `account_service.dart` gộp mọi `AtomicWriteFailure`, và doc của `CardWriteFailure` nói file cũ còn nguyên. Lần ghi `cards` thành công kế tiếp trong phiên tự sửa file. Hướng sửa - cho kết quả ghi phân biệt "đã rename", rồi ghi lại danh sách trong RAM hoặc coi là đã commit; đụng AD-7/AD-13.

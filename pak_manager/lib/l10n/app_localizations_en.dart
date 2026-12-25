@@ -140,6 +140,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonSave => 'Save';
 
   @override
+  String get commonOk => 'OK';
+
+  @override
   String get emptyCards => 'No cards yet. Tap + to save your first login.';
 
   @override
@@ -155,6 +158,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cardNewTitle => 'New Card';
+
+  @override
+  String get cardEditTitle => 'Edit Card';
+
+  @override
+  String get cardMore => 'More actions';
+
+  @override
+  String get cardMenuEdit => 'Edit';
+
+  @override
+  String get cardMenuDelete => 'Delete';
 
   @override
   String get cardFieldTitle => 'Title';
@@ -176,6 +191,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cardSaveFailed => 'Couldn\'t save the card. Please try again.';
+
+  @override
+  String cardDeleteTitle(String title) {
+    return 'Delete \"$title\"?';
+  }
+
+  @override
+  String get cardDeleteBody => 'This can\'t be undone.';
+
+  @override
+  String get cardDeleteConfirm => 'Delete';
+
+  @override
+  String get cardDeleteFailed => 'Couldn\'t delete the card. Please try again.';
 
   @override
   String get discardTitle => 'Discard changes?';

@@ -420,33 +420,41 @@ void main() {
     expect(_shown(tester), [4, 3, 2, 1]);
   });
 
-  testWidgets('fr19_fr21_query_is_kept_after_saving_a_new_card', (
-    tester,
-  ) async {
-    await _enter(tester);
-    await _type(tester, 'face');
-    await tester.tap(find.byType(NewCardButton));
-    await tester.pumpAndSettle();
-    for (final (name, value) in [
-      ('title', 'Mặt sách (FACE)'),
-      ('username', 'moi@example.com'),
-      ('password', 'Fake-Pass-New'),
-    ]) {
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(ValueKey('card.field.$name')),
-          matching: find.byType(EditableText),
-        ),
-        value,
-      );
-    }
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('card.form.save')));
-    await tester.pumpAndSettle();
+  for (final (name, title, kept) in [
+    ('matching_new_card_keeps_query', 'Mặt sách (FACE)', true),
+    ('non_matching_new_card_clears_query', 'Hộp thư', false),
+  ]) {
+    testWidgets('fr19_fr21_ux_dr46_$name', (tester) async {
+      await _enter(tester);
+      await _type(tester, 'face');
+      await tester.tap(find.byType(NewCardButton));
+      await tester.pumpAndSettle();
+      for (final (field, value) in [
+        ('title', title),
+        ('username', 'moi@example.com'),
+        ('password', 'Fake-Pass-New'),
+      ]) {
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(ValueKey('card.field.$field')),
+            matching: find.byType(EditableText),
+          ),
+          value,
+        );
+      }
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('card.form.save')));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(CardFormSheet), findsNothing);
-    expect(_query(tester), 'face');
-    expect(find.byType(CardTile), findsNWidgets(3));
-    expect(find.text('Mặt sách (FACE)'), findsOneWidget);
-  });
+      expect(find.byType(CardFormSheet), findsNothing);
+      expect(_query(tester), kept ? 'face' : isEmpty);
+      expect(find.text(title), findsOneWidget);
+      if (kept) {
+        expect(find.byType(CardTile), findsNWidgets(3));
+      } else {
+        expect(_clear, findsNothing);
+        expect(tester.testTextInput.isVisible, isFalse);
+      }
+    });
+  }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/model/vault_card.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/vault_session.dart';
 import '../shared/form_field_label.dart';
@@ -22,36 +23,48 @@ const double cardFormHeaderHeight = 56;
 /// (FR-22).
 bool isBlank(String text) => text.trim().isEmpty;
 
-/// S9 "Card mới" (FR-21, FR-22, UX-DR): page-sheet mở qua `ModalPresenter`.
+/// S9 "Card mới" và S10 "Sửa card" (FR-21, FR-22, FR-24, UX-DR): page-sheet
+/// mở qua `ModalPresenter`. Có [initial] là S10: các ô điền sẵn giá trị của
+/// card, và "thay đổi" là khác giá trị đó.
 ///
-/// - Header: "Hủy" trái, `card.new.title` giữa, "Lưu" phải (body-emphasis,
-///   `ink-disabled` khi vô hiệu).
+/// - Header: "Hủy" trái, `card.new.title` / `card.edit.title` giữa,
+///   "Lưu" phải (body-emphasis, `ink-disabled` khi vô hiệu).
 /// - 4 ô có nhãn phía trên: Tiêu đề, Tên đăng nhập, Mật khẩu ([SecretField]),
 ///   Ghi chú ([SecretNoteField], tùy chọn). Ba ô bắt buộc mang placeholder
 ///   `card.required`; "Lưu" vô hiệu tới khi cả ba có chữ khác khoảng trắng.
 /// - Chính sách đóng ([ModalSheetHandle.policy]): chưa thay đổi → đóng
 ///   ngay; đã thay đổi → S12; đang ghi → chặn.
 /// - Lưu: `VaultSession.upsertCard` với [cardId] cấp lúc mở form (bấm lại
-///   sau lỗi là upsert cùng id). Thành công → đóng sheet, không toast. Lỗi
+///   sau lỗi là upsert cùng id). Thành công → đóng sheet với card đã lưu,
+///   không toast. S10 chưa đổi gì → đóng sheet, không ghi. Lỗi
 ///   hoặc vượt trần → giữ dữ liệu, inline-message `card.saveFailed`, "Lưu"
 ///   bấm lại được.
 class CardFormSheet extends ConsumerStatefulWidget {
-  const CardFormSheet({super.key, required this.cardId, required this.handle});
+  const CardFormSheet({
+    super.key,
+    required this.cardId,
+    required this.handle,
+    this.initial,
+  });
 
-  /// Id của card sắp tạo (`VaultSession.newCardId`).
+  /// Id của card sắp tạo (`VaultSession.newCardId`) hoặc đang sửa.
   final String cardId;
 
-  final ModalSheetHandle<void> handle;
+  /// Đóng với card vừa ghi xong; `null` khi không ghi gì.
+  final ModalSheetHandle<VaultCard> handle;
+
+  /// Card đang sửa (S10); `null` = card mới (S9).
+  final VaultCard? initial;
 
   @override
   ConsumerState<CardFormSheet> createState() => _CardFormSheetState();
 }
 
 class _CardFormSheetState extends ConsumerState<CardFormSheet> {
-  final _title = TextEditingController();
-  final _username = TextEditingController();
-  final _password = TextEditingController();
-  final _note = TextEditingController();
+  late final _title = TextEditingController(text: widget.initial?.title);
+  late final _username = TextEditingController(text: widget.initial?.username);
+  late final _password = TextEditingController(text: widget.initial?.password);
+  late final _note = TextEditingController(text: widget.initial?.note);
   final _usernameFocus = FocusNode();
   final _passwordFocus = FocusNode();
   final _noteFocus = FocusNode();
@@ -69,8 +82,14 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _note,
   ];
 
-  /// Có chữ ở bất kỳ ô nào (form mới bắt đầu trống).
-  bool get _dirty => _fields.any((c) => c.text.isNotEmpty);
+  /// Có ô khác giá trị ban đầu (S9 bắt đầu trống).
+  bool get _dirty {
+    final initial = widget.initial;
+    return _title.text != (initial?.title ?? '') ||
+        _username.text != (initial?.username ?? '') ||
+        _password.text != (initial?.password ?? '') ||
+        _note.text != (initial?.note ?? '');
+  }
 
   bool get _canSave =>
       !_busy &&
@@ -95,6 +114,12 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     if (!_canSave) {
       return;
     }
+    // Không đổi gì: khỏi ghi. Sau một lần ghi lỗi thì vẫn ghi, vì không chắc
+    // file trên đĩa còn là bản cũ.
+    if (!_dirty && !_failed) {
+      widget.handle.close();
+      return;
+    }
     setState(() {
       _busy = true;
       _failed = false;
@@ -113,8 +138,8 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
       return;
     }
     switch (result) {
-      case SessionOk(value: CardSaved()):
-        widget.handle.close();
+      case SessionOk(value: CardSaved(:final card)):
+        widget.handle.close(card);
       case SessionOk(value: CardSaveFailed() || CardSaveTooLarge()):
         setState(() {
           _busy = false;
@@ -173,7 +198,9 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                         : () => unawaited(widget.handle.requestDismiss()),
                   ),
                   middle: Text(
-                    l10n.cardNewTitle,
+                    widget.initial == null
+                        ? l10n.cardNewTitle
+                        : l10n.cardEditTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: PakTextStyles.navTitle.copyWith(color: inkPrimary),

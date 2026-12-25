@@ -107,6 +107,27 @@ final class CardSaveTooLarge extends CardSaveResult {
   String toString() => 'CardSaveTooLarge()';
 }
 
+/// Kết quả [VaultSession.deleteCard] khi phiên còn mở.
+sealed class CardDeleteResult {
+  const CardDeleteResult();
+}
+
+/// Card không còn trên đĩa và trong danh sách của phiên.
+final class CardDeleted extends CardDeleteResult {
+  const CardDeleted();
+
+  @override
+  String toString() => 'CardDeleted()';
+}
+
+/// Không ghi được; card còn nguyên trong RAM, gọi lại được.
+final class CardDeleteFailed extends CardDeleteResult {
+  const CardDeleteFailed();
+
+  @override
+  String toString() => 'CardDeleteFailed()';
+}
+
 /// Một thao tác trong hàng đợi tuần tự.
 final class _QueuedOp<T> {
   _QueuedOp(this.op);
@@ -148,7 +169,8 @@ final class VaultSession {
   List<RecentEntry> _recent;
 
   /// `null` = phiên không ghi được card (test, phiên giả): [upsertCard] trả
-  /// [CardSaveFailed], [newCardId] trả `null`.
+  /// [CardSaveFailed], [deleteCard] trả [CardDeleteFailed], [newCardId] trả
+  /// `null`.
   final CardStorePort? _cardStore;
 
   final StreamController<void> _cardsChanged = StreamController<void>.broadcast(
@@ -236,6 +258,42 @@ final class VaultSession {
         }
       } on Object {
         return const CardSaveFailed();
+      }
+    });
+  }
+
+  /// Gỡ card [id] (FR-25, AD-3, AD-7), trong hàng đợi tuần tự [run]: ghi
+  /// `vault/cards` không còn card đúng một lần → chỉ khi ghi xong mới thay
+  /// danh sách trong RAM và phát [cardsChanged]. [id] không còn trong danh
+  /// sách → [CardDeleted], không ghi. Phiên đã khóa → [SessionLocked], không
+  /// I/O. Không ném.
+  Future<SessionResult<CardDeleteResult>> deleteCard(String id) {
+    final store = _cardStore;
+    return run<CardDeleteResult>((dek) async {
+      if (!_cards.any((c) => c.id == id)) {
+        return const CardDeleted();
+      }
+      if (store == null) {
+        return const CardDeleteFailed();
+      }
+      try {
+        // Bỏ một phần tử không đổi thứ tự hiển thị.
+        final next = List<VaultCard>.unmodifiable(
+          _cards.where((c) => c.id != id),
+        );
+        switch (await store.write(next, dek)) {
+          case CardWriteSuccess():
+            // Khóa trong lúc ghi: file đã commit nhưng phiên đã bỏ dữ liệu.
+            if (!isLocked) {
+              _cards = next;
+              _cardsChanged.add(null);
+            }
+            return const CardDeleted();
+          case CardWriteFailure() || CardWriteTooLarge():
+            return const CardDeleteFailed();
+        }
+      } on Object {
+        return const CardDeleteFailed();
       }
     });
   }

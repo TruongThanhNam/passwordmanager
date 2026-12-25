@@ -320,6 +320,12 @@ abstract class AppLocalizations {
   /// **'Save'**
   String get commonSave;
 
+  /// common.ok: only button of an alert-dialog that just reports something (card.deleteFailed).
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get commonOk;
+
   /// empty.cards (FR-20): empty-state text centred on S7 when the vault has no card.
   ///
   /// In en, this message translates to:
@@ -349,6 +355,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New Card'**
   String get cardNewTitle;
+
+  /// card.edit.title: centred title of the S10 page-sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Card'**
+  String get cardEditTitle;
+
+  /// card.more: screen-reader label of the ellipsis button on the S7 credential-card and of the S8 popup-menu it opens.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get cardMore;
+
+  /// card.menu (first item): S8 popup-menu item that opens the S10 form.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get cardMenuEdit;
+
+  /// card.menu (second item): S8 popup-menu item that opens the S13 confirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get cardMenuDelete;
 
   /// card.field.title: label on the credential-card and above the S9/S10 field.
   ///
@@ -391,6 +421,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save the card. Please try again.'**
   String get cardSaveFailed;
+
+  /// card.delete.title: S13 alert-dialog title; title is the card title, cut with an ellipsis when long.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{title}\"?'**
+  String cardDeleteTitle(String title);
+
+  /// card.delete.body: S13 alert-dialog body.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone.'**
+  String get cardDeleteBody;
+
+  /// card.delete.actions (right): S13 button that deletes the card; the left button is common.cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get cardDeleteConfirm;
+
+  /// card.deleteFailed: title-only alert-dialog when writing the deletion failed; the card is kept.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t delete the card. Please try again.'**
+  String get cardDeleteFailed;
 
   /// discard.title: S12 alert-dialog title (no body), shown on Cancel, swipe down or Android Back when the card form has changes.
   ///

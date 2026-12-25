@@ -276,7 +276,7 @@ UX-DR42: Trạng thái S3: idle (dòng `login.attempts` luôn hiện); đang ki�
 UX-DR43: Khóa (Tự khóa / hết phiên / Khóa Vault) gỡ toàn bộ sheet và dialog, về S3, không thông báo lý do; khóa khi đang ghi (S20, S22, S26) hoàn tất/hoàn tác với activity-indicator rồi mới về S3; khóa khi chưa ghi (S21, S24, S25) hủy thao tác.
 UX-DR44: Bản nháp: tự lưu im lặng, không chỉ báo; sau đăng nhập nếu có bản nháp thì hiện S6 "Tiếp tục bản nháp?" trước danh sách (nền: khung S7 chưa hiện danh sách); "Tiếp tục" mở S9 hoặc S10 đúng loại với dữ liệu nháp (không khôi phục sheet tạo mật khẩu); "Bỏ bản nháp" hủy. Bấm FAB khi đã có bản nháp thì bản nháp cũ bị thay.
 UX-DR45: Form card: "Lưu" vô hiệu khi thiếu Tiêu đề/Tên đăng nhập/Mật khẩu (placeholder `card.required` ở 3 ô bắt buộc); vuốt xuống/"Hủy" khi chưa thay đổi → đóng ngay; khi có thay đổi → không đóng, hiện S12 "Bỏ thay đổi?" ("Bỏ thay đổi" hủy bản nháp). Lưu → đóng sheet, không toast. Ô Mật khẩu và Ghi chú dán được nhưng tắt Copy/Cut/kéo thả ra ngoài.
-UX-DR46: Tìm kiếm: từ khóa giữ khi chuyển tab / chuyển app, bị xóa khi khóa; không có kết quả → `empty.search` thay danh sách, giữ từ khóa và nút x; chưa có card → `empty.cards`, search-bar và FAB vẫn hiện.
+UX-DR46: Tìm kiếm: từ khóa giữ khi chuyển tab / chuyển app, bị xóa khi khóa; card vừa lưu (S9, S10) không khớp từ khóa thì xóa từ khóa và hiện cả danh sách, khớp thì giữ; không có kết quả → `empty.search` thay danh sách, giữ từ khóa và nút x; chưa có card → `empty.cards`, search-bar và FAB vẫn hiện.
 UX-DR47: Copy ở mọi nơi → toast "Đã copy" (không thông báo khi clipboard bị xóa); Recent: mục quá 72 giờ biến mất ngay nếu sheet đang mở (timer cho mục sắp hết hạn), hoặc ở lần mở sau; không vuốt-để-xóa; xác nhận "Xóa hết" → danh sách chuyển sang trạng thái trống.
 UX-DR48: Export xong → mở menu chia sẻ OS; khi menu đóng (gửi hay không) → đóng sheet Export, về S18, dòng phụ Export cập nhật. Import xong → đóng sheet, toast "Đã thêm {N} card", ở lại tab Cài đặt. Đổi mật khẩu chính xong → toast `change.done`, quay về S18. Import/Export dùng menu chia sẻ và trình chọn file thật của từng OS (không vẽ lại dáng iOS).
 
@@ -1260,6 +1260,11 @@ So that thông tin đăng nhập của tôi luôn đúng và gọn (FR-18 sửa 
 **Given** S13
 **When** bấm "Xóa"
 **Then** card bị gỡ khỏi `cards` bằng một lần ghi nguyên tử và biến mất khỏi danh sách
+**And** ghi lỗi thì card còn nguyên và hiện alert-dialog `card.deleteFailed` với một nút "OK"
+
+**Given** đang có từ khóa tìm kiếm
+**When** lưu card (S9 hoặc S10) có tiêu đề không khớp từ khóa
+**Then** từ khóa bị xóa và cả danh sách hiện lại; tiêu đề khớp thì giữ từ khóa (UX-DR46)
 
 **Given** S13
 **When** bấm "Hủy", hoặc bấm Back trên Android

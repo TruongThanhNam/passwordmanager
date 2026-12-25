@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
 import 'pak_alert_dialog.dart';
+import 'popup_menu.dart';
 import 'theme/pak_colors.dart';
 import 'theme/pak_radius.dart';
 import 'theme/pak_spacing.dart';
@@ -41,10 +42,13 @@ const double modalFormSheetMaxHeight = 720;
 /// Thời gian mờ dần của alert-dialog và scrim.
 const Duration modalAlertTransition = Duration(milliseconds: 150);
 
+/// Thời gian mờ dần của popup-menu.
+const Duration modalPopupMenuTransition = Duration(milliseconds: 150);
+
 /// Bộ trình bày modal duy nhất của cây sau đăng nhập (AD-23): mọi
-/// sheet/dialog mở trên navigator gốc của `HomeShell`, tối đa
-/// [maxSheetDepth] tầng sheet (alert không tính). Mỗi epoch phiên một
-/// instance; khóa = thay cả cây nên mọi modal đang mở bị gỡ theo.
+/// sheet/dialog/popup-menu mở trên navigator gốc của `HomeShell`, tối đa
+/// [maxSheetDepth] tầng sheet (alert và popup-menu không tính). Mỗi epoch
+/// phiên một instance; khóa = thay cả cây nên mọi modal đang mở bị gỡ theo.
 class ModalPresenter {
   ModalPresenter(this.navigatorKey);
 
@@ -126,6 +130,56 @@ class ModalPresenter {
         pageBuilder: (context, animation, secondary) => PopScope(
           canPop: policy == ModalDismissPolicy.dismissible,
           child: builder(context),
+        ),
+      ),
+    );
+  }
+
+  /// Mở popup-menu [items] ngay dưới nút có context [anchor], căn mép phải
+  /// theo nút (UX-DR15). Trả giá trị của mục đã chọn; bấm ra ngoài hoặc Back
+  /// đóng menu với `null`, cú bấm đó không tới nội dung bên dưới. Không scrim,
+  /// không tính tầng sheet. [semanticsLabel] là tên menu cho trình đọc màn
+  /// hình.
+  Future<T?> showPopupMenu<T>({
+    required BuildContext anchor,
+    required List<PakPopupMenuItem<T>> items,
+    required String semanticsLabel,
+  }) {
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) {
+      return Future<T?>.value();
+    }
+    Rect? anchorRect() {
+      if (!anchor.mounted || !navigator.mounted) {
+        return null;
+      }
+      final box = anchor.findRenderObject();
+      final host = navigator.context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize || host == null) {
+        return null;
+      }
+      return MatrixUtils.transformRect(
+        box.getTransformTo(host),
+        Offset.zero & box.size,
+      );
+    }
+
+    final initialRect = anchorRect();
+    if (initialRect == null) {
+      return Future<T?>.value();
+    }
+    return navigator.push<T>(
+      _PopupMenuRoute<T>(
+        barrierLabel: CupertinoLocalizations.of(navigator.context)
+            .modalBarrierDismissLabel,
+        builder: (context) => PopupMenuAnchor(
+          initialRect: initialRect,
+          anchorRect: anchorRect,
+          child: PakPopupMenu<T>(
+            items: items,
+            semanticsLabel: semanticsLabel,
+            onSelected: (value) => Navigator.of(context).pop(value),
+          ),
         ),
       ),
     );
@@ -317,6 +371,40 @@ class _FormSheetRoute<T> extends PopupRoute<T> {
       ),
     );
   }
+}
+
+/// Route của popup-menu: rào trong suốt nhận cú bấm ra ngoài để đóng.
+class _PopupMenuRoute<T> extends PopupRoute<T> {
+  _PopupMenuRoute({required this.builder, required this.barrierLabel});
+
+  final WidgetBuilder builder;
+
+  @override
+  final String barrierLabel;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  Duration get transitionDuration => modalPopupMenuTransition;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => builder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => FadeTransition(opacity: animation, child: child);
 }
 
 /// Khung chung của mọi sheet: Android Back qua `PopScope` theo chính sách

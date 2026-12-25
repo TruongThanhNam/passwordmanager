@@ -10,6 +10,8 @@ import '../../services/clipboard_service.dart';
 import '../../services/vault_session.dart';
 import '../shared/content_column.dart';
 import '../shared/modal_presenter.dart';
+import '../shared/pak_alert_dialog.dart';
+import '../shared/popup_menu.dart';
 import '../shared/providers.dart';
 import '../shared/theme/pak_colors.dart';
 import '../shared/theme/pak_elevation.dart';
@@ -38,6 +40,22 @@ const double cardsFabStroke = 3;
 /// Vị trí tab Quản lý mật khẩu trong khung 3 tab (`HomeShell`).
 const int cardsTabIndex = 0;
 
+/// Số ký tự tối đa của tiêu đề card trong S13; dài hơn thì cắt bằng "…" để
+/// dialog không tràn màn hình.
+const int cardDeleteTitleMaxChars = 60;
+
+/// Tiêu đề card như hiện trong S13: một dòng liền, tối đa
+/// [cardDeleteTitleMaxChars] ký tự (tính cả "…").
+String cardTitleForDialog(String title) {
+  final chars = title.trim().replaceAll(RegExp(r'\s+'), ' ').characters;
+  return chars.length <= cardDeleteTitleMaxChars
+      ? chars.string
+      : '${chars.take(cardDeleteTitleMaxChars - 1).string.trimRight()}…';
+}
+
+/// Mục của menu S8.
+enum _CardAction { edit, delete }
+
 /// S7 — tab Quản lý mật khẩu (FR-17–FR-21): nav-bar `tab.cards` và search-bar
 /// chung dải nền `surface-base`; danh sách credential-card theo thứ tự của
 /// `VaultSession` (`createdAt` giảm dần, hòa theo id) hoặc empty-state
@@ -50,7 +68,11 @@ const int cardsTabIndex = 0;
 /// Tìm kiếm (FR-19): lọc theo tiêu đề ở mỗi lần gõ, trên danh sách trong RAM,
 /// giữ thứ tự; không khớp thì hiện `empty.search`. Từ khóa thuộc phạm vi
 /// phiên: tab card sống offstage nên đổi tab hay chuyển app vẫn giữ, khóa thì
-/// mất cùng cây UI.
+/// mất cùng cây UI. Card vừa lưu (S9, S10) không khớp từ khóa thì xóa từ
+/// khóa, để card không biến mất ngay sau khi lưu (UX-DR46).
+///
+/// Nút ⋯ (FR-23) mở S8 "Sửa" / "Xóa": "Sửa" mở S10, "Xóa" hỏi S13 rồi gọi
+/// `VaultSession.deleteCard`; ghi lỗi thì alert `card.deleteFailed`.
 ///
 /// Copy (FR-64, FR-65) ghi qua `clipboardServiceProvider`; [Copied] thì hiện
 /// toast `toast.copied` qua `toastProvider`, [CopyFailed] thì im lặng.
@@ -73,8 +95,9 @@ class CardsScreen extends ConsumerStatefulWidget {
 class _CardsScreenState extends ConsumerState<CardsScreen> {
   StreamSubscription<void>? _changes;
 
-  /// Đang có S9 mở từ màn này: chặn bấm FAB lặp.
-  bool _formOpen = false;
+  /// Đang chạy một luồng modal của màn này (FAB hoặc ⋯, kể cả lúc đang ghi
+  /// xóa): chặn bấm lặp.
+  bool _flowActive = false;
 
   /// Id các card đang hiện mật khẩu.
   final Set<String> _revealed = {};
@@ -85,7 +108,7 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
   /// Từ khóa tìm kiếm (bản rõ, AD-22): chỉ nằm trong State này.
   final TextEditingController _search = TextEditingController();
 
-  /// Focus của ô tìm kiếm. Bỏ khi mở S9 hoặc rời tab, để bàn phím không tự
+  /// Focus của ô tìm kiếm. Bỏ khi mở modal hoặc rời tab, để bàn phím không tự
   /// bật lại che danh sách lúc quay về; từ khóa vẫn giữ.
   final FocusNode _searchFocus = FocusNode();
 
@@ -176,25 +199,125 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
     }
   }
 
-  Future<void> _openNewCard() async {
-    if (_formOpen) {
+  /// Chạy [flow] nếu không có luồng modal nào đang dở; bàn phím đóng trước.
+  Future<void> _runFlow(Future<void> Function() flow) async {
+    if (_flowActive) {
       return;
     }
-    final id = ref.read(vaultSessionProvider).newCardId();
-    if (id == null) {
-      return;
-    }
-    _formOpen = true;
+    _flowActive = true;
     _searchFocus.unfocus();
     try {
-      await ref
-          .read(modalPresenterProvider)
-          .showSheet<void>(
-            builder: (context, handle) =>
-                CardFormSheet(cardId: id, handle: handle),
-          );
+      await flow();
     } finally {
-      _formOpen = false;
+      _flowActive = false;
+    }
+  }
+
+  Future<void> _openNewCard() async {
+    final id = ref.read(vaultSessionProvider).newCardId();
+    if (id != null) {
+      await _showForm(id);
+    }
+  }
+
+  /// S8 → S10 hoặc S13.
+  Future<void> _openMenu(BuildContext anchor, VaultCard card) async {
+    final l10n = AppLocalizations.of(context);
+    final action = await ref
+        .read(modalPresenterProvider)
+        .showPopupMenu<_CardAction>(
+          anchor: anchor,
+          semanticsLabel: l10n.cardMore,
+          items: [
+            PakPopupMenuItem(value: _CardAction.edit, label: l10n.cardMenuEdit),
+            PakPopupMenuItem(
+              value: _CardAction.delete,
+              label: l10n.cardMenuDelete,
+            ),
+          ],
+        );
+    if (!mounted) {
+      return;
+    }
+    switch (action) {
+      case _CardAction.edit:
+        await _showForm(card.id, card);
+      case _CardAction.delete:
+        await _deleteCard(card);
+      case null:
+        break;
+    }
+  }
+
+  /// S9, hoặc S10 khi có [initial].
+  Future<void> _showForm(String id, [VaultCard? initial]) async {
+    final saved = await ref
+        .read(modalPresenterProvider)
+        .showSheet<VaultCard>(
+          builder: (context, handle) =>
+              CardFormSheet(cardId: id, handle: handle, initial: initial),
+        );
+    if (!mounted || saved == null) {
+      return;
+    }
+    if (!titleMatcher(_search.text)(saved.title)) {
+      _search.clear();
+      _onSearchChanged('');
+    }
+  }
+
+  /// S13, rồi một lần ghi `cards`.
+  Future<void> _deleteCard(VaultCard card) async {
+    final presenter = ref.read(modalPresenterProvider);
+    final confirmed = await presenter.showAlert<bool>(
+      builder: (context) {
+        final l10n = AppLocalizations.of(context);
+        return PakAlertDialog(
+          title: l10n.cardDeleteTitle(cardTitleForDialog(card.title)),
+          body: l10n.cardDeleteBody,
+          actions: [
+            PakAlertAction(
+              label: l10n.commonCancel,
+              emphasis: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+            PakAlertAction(
+              label: l10n.cardDeleteConfirm,
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || confirmed != true) {
+      return;
+    }
+    final result = await ref.read(vaultSessionProvider).deleteCard(card.id);
+    if (!mounted) {
+      return;
+    }
+    switch (result) {
+      case SessionOk(value: CardDeleted()):
+        // `cardsChanged` đã dựng lại danh sách và dọn trạng thái theo id.
+        break;
+      case SessionOk(value: CardDeleteFailed()):
+        await presenter.showAlert<void>(
+          builder: (context) {
+            final l10n = AppLocalizations.of(context);
+            return PakAlertDialog(
+              title: l10n.cardDeleteFailed,
+              actions: [
+                PakAlertAction(
+                  label: l10n.commonOk,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            );
+          },
+        );
+      case SessionLocked():
+        // Phiên đã khóa: gate đang thay cả cây, không làm gì.
+        break;
     }
   }
 
@@ -273,6 +396,9 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
                                     unawaited(_copy(card.username)),
                                 onCopyPassword: () =>
                                     unawaited(_copy(card.password)),
+                                onMore: (anchor) => unawaited(
+                                  _runFlow(() => _openMenu(anchor, card)),
+                                ),
                               );
                             },
                           ),
@@ -283,7 +409,7 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
                   bottom: PakSpacing.margin + bottomInset,
                   child: NewCardButton(
                     label: l10n.cardNewTitle,
-                    onPressed: () => unawaited(_openNewCard()),
+                    onPressed: () => unawaited(_runFlow(_openNewCard)),
                   ),
                 ),
               ],
