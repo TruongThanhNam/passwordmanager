@@ -1,4 +1,4 @@
-﻿# STATUS DEFINITIONS:
+# STATUS DEFINITIONS:
 # ==================
 # Epic Status:
 #   - backlog: Epic not yet started
@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-02-2026 16:41
-last_updated: 12-25-2026 13:34
+last_updated: 12-25-2026 14:42
 project: passwordmanager
 project_key: NOKEY
 tracking_system: file-system
@@ -69,7 +69,7 @@ development_status:
   3-4-tìm-card-theo-tiêu-đề: done
   3-5-sửa-và-xóa-card: done
   3-6-bản-nháp-tự-lưu-và-khôi-phục-sau-khi-khóa: done
-  epic-3-retrospective: optional
+  epic-3-retrospective: done
 
   epic-4: backlog
   4-1-bộ-sinh-mật-khẩu-an-toàn-và-bộ-tiêu-chí-dùng-chung: backlog
@@ -258,3 +258,74 @@ action_items:
     owner: "namtruong"
     status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
+  - id: "epic-3-retro-item-23-sửa-form-card-secretfield-không-bị-hủy-v"
+    epic: 3
+    action: "Sửa form card: SecretField không bị hủy và xóa mật khẩu khi cuộn Ghi
+      chú dài, thông báo lưu lỗi luôn thấy được, con trỏ nằm trên bàn phím; kèm test
+      Ghi chú 60 dòng và bàn phím mở; làm trước Epic 4"
+    owner: "dev (Amelia)"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-24-thêm-test-đầu-cuối-với-accountservice-th"
+    epic: 3
+    action: "Thêm test đầu-cuối với AccountService thật, test tìm rồi copy với nhiều
+      card (UJ-1), test nháp được ghi khi khóa qua factory của main.dart"
+    owner: "dev (Amelia)"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-25-khôi-phục-6-tên-test-bị-f207fc6-đổi-nhầm"
+    epic: 3
+    action: "Khôi phục 6 tên test bị f207fc6 đổi nhầm thành accountPassword trong
+      account_service_create_test và account_service_unlock_test"
+    owner: "dev (Amelia)"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-26-quyết-định-hành-vi-khi-chọn-sửa-trên-chí"
+    epic: 3
+    action: "Quyết định hành vi khi chọn Sửa trên chính card đang có bản nháp được
+      giữ sau Back ở S6"
+    owner: "PM (John) / namtruong"
+    status: done
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-27-ghi-mục-dw-cho-các-đường-clipboardservic"
+    epic: 3
+    action: "Ghi mục DW cho các đường ClipboardService mất dấu lần copy và chọn hướng
+      sửa trước khi Epic 4 thêm Copy"
+    owner: "architect (Winston)"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-28-đối-chiếu-tài-liệu-trước-epic-4-ad-14-ad"
+    epic: 3
+    action: "Đối chiếu tài liệu trước Epic 4: AD-14, AD-17, AD-22, AC 3.3 trong epics.md;
+      đóng DW-3.3-3, DW-3.3-4, DW-2.3-3"
+    owner: "architect (Winston)"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-29-bật-required-checks-cho-main-và-chọn-các"
+    epic: 3
+    action: "Bật required checks cho main và chọn cách xử lý khi runner macOS không
+      được cấp"
+    owner: "namtruong"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-30-chốt-vòng-kiểm-máy-thật-retro-epic-2-ite"
+    epic: 3
+    action: "Chốt vòng kiểm máy thật (retro Epic 2 item 19): có thiết bị và ngày làm,
+      hoặc chính thức dời sang 7.1; bổ sung DW-3.1-5, DW-3.1-6, DW-3.3-1, DW-3.4-2"
+    owner: "PM (John) / namtruong"
+    status: done
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-31-thêm-vào-definition-of-done-màn-có-form"
+    epic: 3
+    action: "Thêm vào Definition of Done: màn có form phải có test nội dung dài và
+      bàn phím mở"
+    owner: "namtruong"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
+  - id: "epic-3-retro-item-32-sửa-trên-card-đang-có-bản-nháp-sửa-của-c"
+    epic: 3
+    action: "Sửa trên card đang có bản nháp sửa của chính nó thì mở S10 với dữ liệu
+      nháp, kèm test (quyết định 2026-12-25)"
+    owner: "dev (Amelia)"
+    status: open
+    ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
