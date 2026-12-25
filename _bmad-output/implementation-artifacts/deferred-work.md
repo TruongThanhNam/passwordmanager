@@ -384,3 +384,17 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
   summary: `ARCHITECTURE-SPINE.md` lệch code story 3.3: AD-17 còn ghi `ClipboardService` "chỉ giữ digest có khóa (AD-22)" và "Từ API 33 gắn `EXTRA_IS_SENSITIVE`"; mục AD-22 (dòng ~331) còn liệt kê `ClipboardService` trong các service giữ digest. Code không giữ digest (Boundaries spec 3.3) và gắn cờ sensitive ở mọi API (triage vòng 1 #14).
   evidence: Low (review story 3.3 vòng 2, blind-hunter). Story sau sửa `lib/services/` đọc AD-17 theo AGENTS.md sẽ gặp mâu thuẫn và có thể thêm lại digest. Chủ: architect.
+
+## Deferred from: review of spec-3-4-tim-card-theo-tieu-de.md (2026-12-25)
+
+- id: DW-3.4-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
+  summary: Đang có từ khóa mà tạo card mới có tiêu đề không khớp thì sau khi Lưu, card không hiện trong danh sách; người dùng có thể tưởng lưu lỗi và tạo card trùng.
+  evidence: Medium (review story 3.4, blind-hunter). Đúng theo đặc tả hiện tại (UX-DR46, EXPERIENCE search-bar - từ khóa chỉ mất khi khóa; lưu xong không toast). Cần quyết định UX - xóa từ khóa khi card vừa lưu không khớp, hoặc giữ nguyên. Nên quyết cùng story 3.5 (sửa tiêu đề cũng làm card rời kết quả lọc).
+
+## Deferred from: code review of spec-3-4-tim-card-theo-tieu-de.md, vòng 2 (2026-12-25)
+
+- id: DW-3.4-2
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
+  summary: (Chưa xác minh; nếu đúng thì medium) `enableSuggestions: false` ở ô tìm kiếm S7 và ô Tiêu đề/Tên đăng nhập của form card khiến engine Android đặt `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`; một số bàn phím có thể tắt ghép Telex/VNI, nên gõ "ngaan hangf" giữ nguyên chữ thô và không khớp card nào.
+  evidence: Review story 3.4 vòng 2 (blind-hunter). Đã xác nhận cờ trong `TextInputPlugin.java` của engine (dòng 294-297); chưa thử bàn phím. Kết luận được bằng cách gõ Telex và VNI với Gboard và Laban Key trên máy Android thật. Nếu hỏng thì cân nhắc bật lại gợi ý ở các ô này, chỉ giữ `enableIMEPersonalizedLearning = false`. Gõ không dấu vẫn tìm được. Làm cùng bộ nghiệm thu trên máy thật (story 7.1).
