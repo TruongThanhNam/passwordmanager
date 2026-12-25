@@ -411,6 +411,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-5-sua-va-xoa-card.md`
   summary: Lỗi `fsyncDirectory` sau khi `rename` đã xong bị báo thành `CardWriteFailure` như thể file `cards` cũ còn nguyên. RAM giữ danh sách cũ còn đĩa đã mang danh sách mới, nên sau khi lưu lỗi rồi bấm Hủy, bản sửa (hoặc card mới) đã bỏ vẫn hiện ra ở lần mở khóa sau; xóa báo lỗi thì card biến mất ở lần mở khóa sau.
   evidence: Medium, hiếm (review story 3.5, blind-hunter và edge-case-hunter; đọc code, chưa tái hiện). Có từ story 3.1. `AtomicWriteError.io` trong `atomic_file_writer.dart` ghi rõ trường hợp này, `_VaultCardStore.write` trong `account_service.dart` gộp mọi `AtomicWriteFailure`, và doc của `CardWriteFailure` nói file cũ còn nguyên. Lần ghi `cards` thành công kế tiếp trong phiên tự sửa file. Hướng sửa - cho kết quả ghi phân biệt "đã rename", rồi ghi lại danh sách trong RAM hoặc coi là đã commit; đụng AD-7/AD-13.
+  status: done — 2026-12-25 — SHA d001d97: `AtomicWriteError.notDurable` tách lỗi sau rename; `_VaultCardStore` fsync lại một lần rồi coi là đã commit, nên RAM khớp đĩa. Lỗi còn lại đều trước rename (file cũ còn nguyên), nên đường Hủy sau khi lưu lỗi và câu "card còn nguyên" của `card.deleteFailed` đúng như cũ, không cần sửa. Test `ad07_save_is_committed_when_fsync_fails_*`, `fr25_ad07_delete_is_committed_when_fsync_fails_*`.
 
 ## Deferred from: code review of spec-3-5-sua-va-xoa-card.md, vòng 2 (2026-12-25)
 
@@ -428,6 +429,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md`
   summary: Lưu card mới báo lỗi trong khi `cards` đã lên đĩa (`DW-3.5-1`), người dùng gõ tiếp rồi app khóa thì lần mở khóa sau bỏ bản nháp không hỏi, vì `create` mà `cardId` đã có trong `cards`. Card còn nội dung lúc bấm Lưu, phần gõ sau đó mất.
   evidence: Medium, hiếm (review story 3.6, blind-hunter và edge-case-hunter; đọc code, chưa tái hiện). `CardDraft.isRedundantFor` với `create` chỉ xét id, đúng AD-7. Sửa cùng `DW-3.5-1`, hoặc khi nội dung khác card thì giữ bản nháp và mở lại ở chế độ sửa.
+  status: done — 2026-12-25 — SHA d001d97: sửa ở gốc `DW-3.5-1`: `cards` đã lên đĩa thì lần lưu báo thành công và form đóng, nên không còn form "tạo mới" cho card đã có. Test `fr26_ad07_edit_after_fsync_failed_save_keeps_draft_*`.
 
 ## Deferred from: code review of spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md (2026-12-25)
 
@@ -435,6 +437,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md`
   summary: Xóa card báo lỗi trong khi `cards` đã lên đĩa (`DW-3.5-1`), người dùng sửa tiếp chính card đó rồi app khóa thì lần mở khóa sau bỏ bản nháp sửa không hỏi, vì `edit` mà `cardId` không còn trong `cards`. Mất cả card lẫn phần đang sửa.
   evidence: Medium, hiếm (code review story 3.6, edge-case-hunter; đọc code, chưa tái hiện). `CardDraft.isRedundantFor` với `edit` trả `true` khi không thấy card, đúng AD-7. Cùng gốc với `DW-3.6-1`; sửa cùng `DW-3.5-1`.
+  status: done — 2026-12-25 — SHA d001d97: sửa ở gốc `DW-3.5-1`: `cards` đã lên đĩa thì lần xóa báo thành công và card rời danh sách, nên không sửa tiếp được card đó. Test `fr25_ad07_delete_is_committed_when_fsync_fails_*`.
 
 - id: DW-3.6-3
   source_spec: `_bmad-output/implementation-artifacts/spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md`
