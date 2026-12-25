@@ -24,6 +24,7 @@ import 'platform/path_provider_directory.dart';
 import 'platform/pigeon_ports.dart';
 import 'services/account_service.dart';
 import 'services/clipboard_service.dart';
+import 'services/generator_service.dart';
 import 'services/lockout_guard.dart';
 import 'services/session_controller.dart';
 import 'services/settings_store.dart';
@@ -51,7 +52,7 @@ void main() {
 ///
 /// Thứ tự: edge-to-edge → khóa hướng màn hình → khởi động lưu trữ (AD-11) →
 /// nạp `settings` trước frame đầu (AD-13) → nối tài khoản (Sodium, blocklist,
-/// `ClipboardService`, `AccountService.bootstrap`) → đọc API Android →
+/// `ClipboardService`, `GeneratorService`, `AccountService.bootstrap`) → đọc API Android →
 /// `runApp`. Không bước nào ném ra trước `runApp`: lưu trữ lỗi thì
 /// `settings` chỉ ở RAM với giá trị mặc định; lưu trữ, Sodium hoặc
 /// blocklist lỗi thì `SessionGate` nhận `BootstrapUnavailable` (fail closed,
@@ -109,6 +110,7 @@ void runPakApp(
             strengthEstimatorProvider.overrideWithValue(estimator),
           bootstrapResultProvider.overrideWithValue(account.bootstrap),
           clipboardServiceProvider.overrideWithValue(account.clipboard),
+          generatorServiceProvider.overrideWithValue(account.generator),
           // Tự khóa (FR-14/15): hạn chụp từ cài đặt hiện tại mỗi lần đếm.
           // Khóa ở tiền cảnh xóa clipboard nếu còn của app (AD-9).
           sessionControllerFactoryProvider.overrideWithValue(
@@ -134,6 +136,7 @@ final class _AccountWiring {
     required this.estimator,
     required this.bootstrap,
     required this.clipboard,
+    required this.generator,
   });
 
   /// Fail closed: không có dịch vụ, không có luật, không đọc/ghi vault.
@@ -142,10 +145,12 @@ final class _AccountWiring {
       policy = null,
       estimator = null,
       bootstrap = const BootstrapUnavailable(),
-      clipboard = null;
+      clipboard = null,
+      generator = null;
 
   final AccountService? service;
   final ClipboardService? clipboard;
+  final GeneratorService? generator;
   final PasswordPolicy? policy;
   final StrengthEstimator? estimator;
   final BootstrapResult bootstrap;
@@ -154,9 +159,9 @@ final class _AccountWiring {
 /// Nối `AccountService` khi lưu trữ đã sẵn sàng: khởi tạo Sodium, nạp
 /// blocklist, dựng `StrengthEstimator` (làm nóng từ điển) và `LockoutGuard`
 /// (đo thời gian chờ bằng [clock]), `ClipboardService` (nonce từ Sodium, hạn
-/// đo bằng [clock], `clipboardMin` từ [settings]) và `WipeCoordinator` (xóa
-/// ngày export gần nhất qua [settings], xóa clipboard qua `ClipboardService`)
-/// rồi chạy `bootstrap()` (kiểm `vault/header`
+/// đo bằng [clock], `clipboardMin` từ [settings]), `GeneratorService` (tiêu chí
+/// ở [settings]) và `WipeCoordinator` (xóa ngày export gần nhất qua [settings],
+/// xóa clipboard qua `ClipboardService`) rồi chạy `bootstrap()` (kiểm `vault/header`
 /// và nạp `guard` 4 KiB, nên không cần màn chờ, UX-DR30; xóa dở dang thì
 /// trả `BootstrapWiping` để S5 xóa nốt).
 /// Sodium hoặc blocklist lỗi → [_AccountWiring.unavailable]. Không ném.
@@ -235,6 +240,7 @@ Future<_AccountWiring> _wireAccount(
     estimator: estimator,
     bootstrap: bootstrap,
     clipboard: clipboardService,
+    generator: GeneratorService(random, settings),
   );
 }
 

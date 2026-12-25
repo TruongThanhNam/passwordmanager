@@ -444,3 +444,10 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md`
   summary: `epic-3-context.md` lệch với code story 3.6 - thiếu bước ghi bản nháp đang chờ trước `cards`, thiếu luật xóa card thì hủy bản nháp cùng `cardId`, và vẫn ghi việc xem lại `createdAt` là đang mở dù 3.6 đã quyết giữ nguyên.
   evidence: Low (code review story 3.6, blind-hunter). 3.6 là story cuối của Epic 3; biên dịch lại file nếu Epic 3 có thêm story hoặc sửa lỗi.
+
+## Deferred from: review of spec-4-1-bo-sinh-mat-khau-an-toan-va-bo-tieu-chi-dung-chung.md (2026-12-25)
+
+- id: DW-4.1-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-4-1-bo-sinh-mat-khau-an-toan-va-bo-tieu-chi-dung-chung.md`
+  summary: `GeneratorService` không báo khi tiêu chí đổi, và `SettingsStore` không có trong provider, nên S14 không tự vẽ lại công tắc và độ dài khi S11 vừa đổi tiêu chí dùng chung.
+  evidence: Medium (review story 4.1, blind-hunter; đọc code). Chưa có UI nào dùng. Làm ở 4.2 hoặc 4.3: thêm lối nghe vào `GeneratorService`, kèm test đổi ở S11 thì S14 hiện đúng (AC cuối của 4.3).
