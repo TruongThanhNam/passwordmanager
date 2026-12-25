@@ -135,6 +135,39 @@ Vòng 1 (2026-12-25), diff worktree so với `51499e6` (không gồm spec), 3 l�
 | V7 | Lớp mờ có thể che số đang chọn mà test vẫn xanh | medium | Đặt alpha giữa bằng 0, mọi test vẫn xanh; repo chưa có test pixel | defer (`DW-4.2-5`) |
 | V8 | Giới hạn cỡ chữ trong `LengthPicker` không bao giờ có tác dụng | low | Đúng: `PakApp` đã chặn cả app ở 1,3, dưới mức 1,45 | patch |
 
+### Review Findings
+
+Vòng 2 (2026-12-25), diff `51499e6..ba05163` (không gồm spec), 4 lớp: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor. 26 phát hiện. Đường dẫn code và test tính từ `pak_manager/`.
+
+- [x] [Review][Patch] (medium) Kéo panel xuống rồi hất ngược lên để đổi ý vẫn đóng S15, áp dụng số mới và thay mật khẩu đang hiện; đã tái hiện bằng test tạm. Không đóng khi vận tốc nhả tay hướng lên từ 700 px/s, kèm test [lib/features/shared/modal_presenter.dart:609]
+- [x] [Review][Patch] (medium) Hành động trợ năng của nút refresh chỉ được kiểm là có, không kiểm tác dụng: đổi `onTap` thành hàm rỗng mà mọi test vẫn xanh [test/features/generator/generator_screen_test.dart:398]
+- [x] [Review][Patch] (medium) Đường kẻ giữa các hàng, màu đường kẻ ở chế độ tối và lề trái của hàng không được kiểm: ba đột biến đều sống [test/features/generator/generator_screen_test.dart:95]
+- [x] [Review][Patch] (medium) Màn thấp: bỏ `Flexible` thì S15 tràn 42 px ở 390×260 mà mọi test vẫn xanh [test/features/generator/length_picker_test.dart]
+- [x] [Review][Patch] (medium) Icon lịch sử không vẽ gì thì mọi test vẫn xanh; kiểm bằng matcher `paints` như `hold_confirm_button_test.dart` [test/features/generator/generator_screen_test.dart:471]
+- [x] [Review][Patch] (medium) Action item 27 đánh dấu `done` nhưng chưa chọn hướng sửa, và không mục mở nào giữ hạn "trước 4.4"; mở lại mục này [_bmad-output/implementation-artifacts/sprint-status.yaml:296]
+- [x] [Review][Patch] (low) Chevron của hàng độ dài không được kiểm, cả hình lẫn màu tối [test/features/generator/generator_screen_test.dart:428]
+- [x] [Review][Patch] (low) Chữ xuống dòng trong hàng nằm sát đường kẻ vì hàng không có đệm dọc; xảy ra với hàng bộ ký tự ở màn rộng 320 và cỡ chữ tối đa 1,3 [lib/features/generator/generator_screen.dart:363]
+- [x] [Review][Patch] (low) Không có test cỡ chữ 1,3 cho S14 và S15 (vòng 1 chỉ thử tay) [test/features/generator/]
+- [x] [Review][Patch] (low) Comment của `_fade` ghi ~0,3 và ~0,14; đo pixel ra 0,34 và 0,21 (mock là 0,3 và 0,14) [lib/features/generator/length_picker.dart:145]
+- [x] [Review][Patch] (low) Tên test chứa tiếng Việt (`xong`, `vuốt xuống`, `chạm scrim`), trái quy ước tên test viết tiếng Anh [test/features/generator/length_picker_test.dart:20]
+- [x] [Review][Patch] (low) `tapTab` dùng chung nhưng nằm trong file hỗ trợ của generator, và doc comment nói nó chỉ mở tab Tạo mật khẩu [test/features/generator/generator_test_support.dart:30]
+- [x] [Review][Patch] (low) `DW-1.6-1` chưa ghi story sẽ làm phần còn mở, và chưa ghi rằng cuộn về đầu chỉ tác động màn gốc của tab; cả hai cần khi 5.3 push S20 [_bmad-output/implementation-artifacts/deferred-work.md:125]
+- [x] [Review][Patch] (low) UX-DR6 và `DESIGN.md` ghi icon lịch sử "nửa trái nét chấm", còn ảnh mẫu và code chỉ chấm từ 6 tới 9 giờ [_bmad-output/planning-artifacts/epics.md:227]
+- [x] [Review][Patch] (low) Một dòng doc comment của `showPanel` dài quá 80 cột [lib/features/shared/modal_presenter.dart:143]
+- [x] [Review][Defer] (low) `epic-4-context.md` còn ghi cách đóng S15 là chưa chốt, thiếu Back và scrim, và coi UX-DR29 là chưa làm [_bmad-output/implementation-artifacts/epic-4-context.md:44] — deferred: file ngữ cảnh cho agent, tạo lại trước khi build 4.3 (`DW-4.2-6`)
+
+Đã sửa cả 15 mục patch (2026-12-25). Kiểm cục bộ trên Windows: `flutter analyze --fatal-infos --fatal-warnings` 0 issue, `check_imports` OK. `flutter test` chạy theo từng phần: 15 lỗi, đều ở test cần libsodium thật như trước, chờ CI. Cố ý làm hỏng 10 chỗ mà các test mới bảo vệ thì đều có test đỏ.
+
+**Rejected**
+
+- `false` — Chữ trên bánh xe bị cắt ở cỡ chữ 2× (edge-case-hunter): `PakApp` chặn cả app ở 1,3, chữ cao tối đa 28,6 trong ô 32.
+- `false` — `_shown` sai khi có nơi khác đổi tab (blind-hunter): không chỗ nào trong `lib/` gán `controller.index`; `CardsScreen` chỉ đọc.
+- `false` — Hằng số bố cục để public (blind-hunter): không nêu được tác hại; `modal_presenter.dart` và `home_shell.dart` cũng làm vậy.
+- `low` — Scrim giữ màu cũ khi máy đổi sáng/tối lúc panel đang mở (edge-case-hunter): đúng, nhưng hiếm, mọi alert và form sheet cũng vậy; sửa phải thêm lớp route.
+- `low` — Panel không chạy theo ngón tay (blind-hunter): đúng, đã nêu ở B5 và ghi trong Implementation Notes; vùng kéo chỉ là thanh 44 và lề đáy, sửa phải thêm hoạt ảnh.
+- `low` — Trạng thái không có service chưa đồng bộ màu và lệch tâm (blind-hunter): như B14, không có service thì cũng không có phiên để vào S14.
+- `low` — Icon lịch sử trông bấm được (blind-hunter): spec đã chốt "chưa bấm được tới 4.4"; sửa là đổi spec.
+
 ## Verification
 
 **Commands** (từ `pak_manager/`):

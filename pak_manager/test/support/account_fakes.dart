@@ -277,6 +277,17 @@ void usePhoneView(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+/// Bấm tab có nhãn [label] trên tab bar (không phải tiêu đề nav trùng chữ).
+Future<void> tapTab(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(CupertinoTabBar),
+      matching: find.text(label),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 /// Máy tính bảng 1024×1366 (shortestSide ≥ 600): sheet là form sheet.
 void useTabletView(WidgetTester tester) {
   tester.view

@@ -19,13 +19,13 @@ final Finder _picker = find.byType(LengthPicker);
 /// Bốn cách đóng S15.
 final _closers =
     <String, Future<void> Function(WidgetTester, GeneratorHarness)>{
-      'xong': (tester, _) => tester.tap(doneFinder),
-      'vuốt xuống': (tester, _) => tester.dragFrom(
+      'done': (tester, _) => tester.tap(doneFinder),
+      'swipe_down': (tester, _) => tester.dragFrom(
         tester.getTopLeft(_picker) + const Offset(60, 20),
         const Offset(0, 200),
       ),
       'back': (_, h) => h.gate.didPopRoute(),
-      'chạm scrim': (tester, _) => tester.tapAt(const Offset(200, 150)),
+      'scrim': (tester, _) => tester.tapAt(const Offset(200, 150)),
     };
 
 void main() {
@@ -76,6 +76,43 @@ void main() {
 
     expect(tester.getSize(_picker).height, moreOrLessEquals(316));
     expect(tester.getRect(wheelFinder).bottom, moreOrLessEquals(844 - 48));
+  });
+
+  testWidgets('ux_dr18_short_screen_shrinks_wheel_without_overflow', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    await openGenerator(tester);
+    // Thu nhỏ sau khi đã vào app: màn tạo tài khoản cần chiều cao thường.
+    tester.view.physicalSize = const Size(1170, 780);
+    await tester.pumpAndSettle();
+    await openPicker(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(wheelFinder).height,
+      lessThan(lengthPickerItemExtent * lengthPickerVisibleItems),
+    );
+    await tester.tap(doneFinder);
+    await tester.pumpAndSettle();
+    expect(_picker, findsNothing);
+  });
+
+  testWidgets('ux_dr18_max_text_scale_fits_wheel_item', (tester) async {
+    usePhoneView(tester);
+    await openGenerator(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await openPicker(tester);
+
+    expect(tester.takeException(), isNull);
+    // Chữ cao đủ cỡ 1,3 (không bị ép) mà vẫn lọt trong một ô.
+    final number = tester.getSize(
+      find.descendant(of: wheelFinder, matching: find.text('16')),
+    );
+    expect(number.height, greaterThan(28));
+    expect(number.height, lessThan(lengthPickerItemExtent));
   });
 
   testWidgets('ux_dr18_panel_is_a_named_route_for_screen_readers', (

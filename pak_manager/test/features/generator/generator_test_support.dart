@@ -27,17 +27,6 @@ final class GeneratorHarness {
   GenSettings get saved => settings.current.gen;
 }
 
-/// Mở tab Tạo mật khẩu (nhãn tab, không phải tiêu đề nav trùng chữ).
-Future<void> tapTab(WidgetTester tester, String label) async {
-  await tester.tap(
-    find.descendant(
-      of: find.byType(CupertinoTabBar),
-      matching: find.text(label),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
-
 /// Vào S14 với `GeneratorService` thật trên nguồn ngẫu nhiên giả.
 Future<GeneratorHarness> openGenerator(
   WidgetTester tester, {

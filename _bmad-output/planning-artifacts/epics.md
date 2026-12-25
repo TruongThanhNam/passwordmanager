@@ -224,7 +224,7 @@ UX-DR2: Luật màu toàn app: không có token đỏ/destructive và không mà
 UX-DR3: Thang chữ 11 token (large-title 34/700, nav-title 17/600, body 17/400, body-emphasis 17/600, callout 16, subhead 15, subhead-emphasis 15/600, footnote 13, tab-label 10/500, password-display 24/600, password-inline 17/400) dùng font hệ thống; mật khẩu dùng sans thường, **không** monospace; Title Case cho nhãn EN, VIẾT HOA chỉ cho header nhóm.
 UX-DR4: Token spacing (lưới 4pt + các khoảng đo từ ảnh: margin 16, cell-inset 16, section-gap 35, row-height 44, button-height 48, chip-height 50, fab 56, hold-button 72, recent-row 72, content-max-tablet 672, và các khoảng riêng của S14/S11/S16/S18) và token bo góc (sm 6, md 10, alert 14, lg 20, full).
 UX-DR5: Elevation phẳng: phân tầng bằng tông nền, hairline `separator`, viền 1px `border`; không bóng card/nút/popup-menu. Ngoại lệ có bóng: núm slider/công tắc, sheet/wheel-picker/alert trên scrim, FAB (y 2, blur 8, đen 20%). Dark mode phân tầng bằng tông nền.
-UX-DR6: Bộ icon: `CupertinoIcons` trên cả hai nền tảng; glyph thiếu (tab chìa khóa / đũa phép có tia sáng / núm xoay có vành răng; icon lịch sử đồng hồ mũi tên ngược chiều, nửa trái nét chấm) vẽ bằng `CustomPainter` trong `features/shared/icons/`. Kích thước 22pt trong card/hàng, 24pt trên nav-bar, 26pt trên tab bar và FAB.
+UX-DR6: Bộ icon: `CupertinoIcons` trên cả hai nền tảng; glyph thiếu (tab chìa khóa / đũa phép có tia sáng / núm xoay có vành răng; icon lịch sử đồng hồ mũi tên ngược chiều, vòng nét chấm từ 6 tới 9 giờ) vẽ bằng `CustomPainter` trong `features/shared/icons/`. Kích thước 22pt trong card/hàng, 24pt trên nav-bar, 26pt trên tab bar và FAB.
 
 **Component dùng chung (`features/shared/`, mỗi component một bản)**
 

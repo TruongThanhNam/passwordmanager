@@ -44,6 +44,10 @@ const double _refreshPadRight =
     PakSpacing.passwordRefreshGap -
     generatorRefreshIconSize;
 
+/// Đệm dọc của nhãn hàng: một dòng (cao 22) vừa đúng [PakSpacing.rowHeight],
+/// nhãn xuống dòng thì vẫn cách đường kẻ.
+const double _rowLabelPadding = 11;
+
 /// `CupertinoSwitch` rộng 59 quanh track 51: mỗi bên thừa 4.
 const double _switchOverhang = 4;
 
@@ -377,10 +381,13 @@ class _RowLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: PakTextStyles.body.copyWith(
-      color: CupertinoDynamicColor.resolve(PakColors.inkPrimary, context),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: _rowLabelPadding),
+    child: Text(
+      text,
+      style: PakTextStyles.body.copyWith(
+        color: CupertinoDynamicColor.resolve(PakColors.inkPrimary, context),
+      ),
     ),
   );
 }

@@ -37,7 +37,8 @@ const double modalTabletShortestSide = 600;
 const double modalSwipeDismissDistance = 80;
 
 /// Vận tốc nhả tay tối thiểu (px/s) để một cú hất xuống ngắn hơn
-/// [modalSwipeDismissDistance] vẫn đóng panel đáy.
+/// [modalSwipeDismissDistance] vẫn đóng panel đáy, và để một cú hất lên hủy
+/// lần kéo đã đủ dài.
 const double modalFlickDismissVelocity = 700;
 
 /// Chiều cao tối đa của form sheet trên tablet.
@@ -144,8 +145,9 @@ class ModalPresenter {
   /// [PakSpacing.contentMaxTablet] căn giữa (điện thoại lẫn tablet). Không
   /// tính tầng sheet.
   ///
-  /// Chạm scrim, Back và kéo (hoặc hất) xuống ngoài vùng cuộn của nội dung đều đóng panel
-  /// với `null`; kéo trong vùng cuộn (bánh xe) thì không bao giờ đóng.
+  /// Chạm scrim, Back và kéo (hoặc hất) xuống ngoài vùng cuộn của nội dung
+  /// đều đóng panel với `null`; kéo xuống rồi hất ngược lên là đổi ý, panel ở
+  /// lại; kéo trong vùng cuộn (bánh xe) thì không bao giờ đóng.
   /// [builder] nhận hàm đóng panel với một kết quả; gọi lại khi panel đang
   /// đóng thì không làm gì.
   Future<T?> showPanel<T>({
@@ -607,9 +609,11 @@ class _PanelFrameState extends State<_PanelFrame> {
   double _drag = 0;
 
   void _dragEnd(DragEndDetails details) {
-    final flicked =
-        _drag > 0 &&
-        (details.primaryVelocity ?? 0) >= modalFlickDismissVelocity;
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity <= -modalFlickDismissVelocity) {
+      return;
+    }
+    final flicked = _drag > 0 && velocity >= modalFlickDismissVelocity;
     if (flicked || _drag >= modalSwipeDismissDistance) {
       widget.onDismiss();
     }

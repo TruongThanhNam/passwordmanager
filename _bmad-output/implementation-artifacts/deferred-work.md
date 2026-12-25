@@ -122,7 +122,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-1-6-tao-tai-khoan-va-vao-khung-3-tab.md`
   summary: (low) Bấm tab đang chọn chưa cuộn về đầu (UX-DR29); Back hệ thống Android chỉ được `SessionGate` chuyển cho navigator gốc của cây đang hiện, chưa vào navigator riêng của từng `CupertinoTabView`.
   evidence: Thân tab ở 1.6 trống, không có nội dung cuộn hay màn push trong tab. Làm khi tab có nội dung (3.1 danh sách card, Epic 4 generator, `ModalPresenter` Epic 3).
-  status: partly done — 2026-12-25 — SHA 97f87fb (story 4.2): phần cuộn về đầu đã làm ở `home_shell.dart`, cơ chế dùng chung cho ba tab. Tab Cài đặt chưa có gì để cuộn tới Epic 5; danh sách ở đó phải dùng primary scroll controller thì cơ chế này mới chạy. Test `ux_dr29_reselecting_tab_scrolls_to_top`, `ux_dr29_switching_tabs_keeps_scroll_position`. Còn mở: phần Back vào navigator riêng của từng tab.
+  status: partly done — 2026-12-25 — SHA 97f87fb (story 4.2): phần cuộn về đầu đã làm ở `home_shell.dart`, cơ chế dùng chung cho ba tab. Tab Cài đặt chưa có gì để cuộn tới Epic 5; danh sách ở đó phải dùng primary scroll controller thì cơ chế này mới chạy. Test `ux_dr29_reselecting_tab_scrolls_to_top`, `ux_dr29_switching_tabs_keeps_scroll_position`. Còn mở, làm ở story 5.3 (S20 là màn đầu tiên push trong tab): (1) Back vào navigator riêng của từng tab; (2) cuộn về đầu chỉ tác động màn gốc của tab, chưa tới màn đang push bên trên.
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-6-tao-tai-khoan-va-vao-khung-3-tab.md`
   summary: (low) `flutter_riverpod` 3.4.3 kéo theo `riverpod`, `listen`, `state_notifier`, `uuid` (chỉ để sinh id debug/devtools); cần tính vào bước CI so `pubspec` với Stack (mục deferred của 1.1).
   evidence: Thấy trong `pubspec.lock` khi thêm package; không dùng mạng, không plugin native.
@@ -485,3 +485,10 @@ Bốn đường `ClipboardService` mất dấu lần copy (retro Epic 3, A5, act
   source_spec: `_bmad-output/implementation-artifacts/spec-4-2-man-hinh-tao-mat-khau.md`
   summary: Không test nào thấy được số trên bánh xe S15 bị lớp mờ `ShaderMask` che mất, vì test chỉ đọc widget và style chứ không đọc pixel.
   evidence: Medium (review story 4.2, verification-gap; đặt alpha giữa của gradient bằng 0 thì mọi test vẫn xanh). Repo chưa có golden hay test pixel. Code hiện tại đúng. Làm khi có test pixel; tới lúc đó so S15 với mock bằng mắt ở vòng máy thật (story 7.1).
+
+## Deferred from: code review of spec-4-2-man-hinh-tao-mat-khau.md (2026-12-25)
+
+- id: DW-4.2-6
+  source_spec: `_bmad-output/implementation-artifacts/spec-4-2-man-hinh-tao-mat-khau.md`
+  summary: `epic-4-context.md` đã cũ so với story 4.2: còn ghi Back và chạm scrim ở S15 là chưa chốt, thiếu luật "số không đổi thì giữ nguyên mật khẩu", và coi UX-DR29 là chưa làm.
+  evidence: Low (code review story 4.2, acceptance-auditor; đọc file). `epics.md` và `EXPERIENCE.md` đã đúng. Tạo lại file bằng compile-epic-context trước khi build story 4.3, vì các story sau của Epic 4 đọc nó làm ngữ cảnh.

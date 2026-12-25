@@ -516,6 +516,39 @@ void main() {
     expect(find.text('thanh'), findsNothing);
   });
 
+  testWidgets('ux_dr18_long_drag_then_flick_up_keeps_panel', (tester) async {
+    usePhoneView(tester);
+    final presenter = await enterShell(tester);
+    await openPanel(tester, presenter);
+
+    // Kéo xuống 170, rồi ngược lên 48 trong [step] mỗi nhịp: còn lại 122, quá
+    // ngưỡng 80.
+    Future<void> dragDownThenUp(Duration step) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('thanh')),
+      );
+      var time = Duration.zero;
+      for (var i = 0; i < 10; i++) {
+        time += const Duration(milliseconds: 16);
+        await gesture.moveBy(const Offset(0, 17), timeStamp: time);
+      }
+      for (var i = 0; i < 4; i++) {
+        time += step;
+        await gesture.moveBy(const Offset(0, -12), timeStamp: time);
+      }
+      await gesture.up(timeStamp: time);
+      await tester.pumpAndSettle();
+    }
+
+    // Hất lên là đổi ý.
+    await dragDownThenUp(const Duration(milliseconds: 8));
+    expect(find.text('thanh'), findsOneWidget);
+
+    // Nhích lên chậm mà vẫn quá ngưỡng thì đóng.
+    await dragDownThenUp(const Duration(milliseconds: 60));
+    expect(find.text('thanh'), findsNothing);
+  });
+
   testWidgets('ad23_panel_closed_twice_does_not_pop_layer_below', (
     tester,
   ) async {

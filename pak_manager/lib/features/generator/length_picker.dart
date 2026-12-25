@@ -143,7 +143,7 @@ class _LengthPickerState extends State<LengthPicker> {
 
   /// Mờ dần theo khoảng cách tới dải chọn. `CupertinoPicker` đã làm mờ đều
   /// mọi giá trị ngoài dải còn ~0,45; lớp này giảm tiếp hai giá trị ngoài
-  /// còn ~0,3 và ~0,14.
+  /// còn ~0,34 và ~0,21 (mock: 0,3 và 0,14).
   static Widget _fade(Widget child) => ShaderMask(
     blendMode: BlendMode.dstIn,
     shaderCallback: (bounds) => const LinearGradient(

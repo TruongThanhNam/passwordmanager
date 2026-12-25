@@ -29,6 +29,16 @@ final Finder _nav = find.descendant(
   matching: find.byType(CupertinoNavigationBar),
 );
 
+/// Nhãn các hàng của list, theo thứ tự.
+const _rowLabels = [
+  'Độ dài mật khẩu',
+  'Chữ hoa (A–Z)',
+  'Chữ thường (a–z)',
+  'Chữ số (0–9)',
+  'Ký tự đặc biệt',
+  genSpecialChars,
+];
+
 void main() {
   testWidgets('fr27_ux_dr34_nav_bar_and_two_groups_in_order', (tester) async {
     usePhoneView(tester);
@@ -64,6 +74,13 @@ void main() {
       find.descendant(of: _screen, matching: find.byType(CupertinoSwitch)),
       findsNWidgets(4),
     );
+    expect(
+      find.descendant(
+        of: lengthRowFinder,
+        matching: find.byIcon(CupertinoIcons.chevron_forward),
+      ),
+      findsOneWidget,
+    );
     // Trong list chỉ hàng độ dài bấm được; hàng bộ ký tự là chỉ đọc.
     bool tappable(String label) => find
         .ancestor(
@@ -79,17 +96,7 @@ void main() {
         )
         .evaluate()
         .isNotEmpty;
-    expect(
-      [
-        'Độ dài mật khẩu',
-        'Chữ hoa (A–Z)',
-        'Chữ thường (a–z)',
-        'Chữ số (0–9)',
-        'Ký tự đặc biệt',
-        genSpecialChars,
-      ].where(tappable),
-      ['Độ dài mật khẩu'],
-    );
+    expect(_rowLabels.where(tappable), ['Độ dài mật khẩu']);
   });
 
   testWidgets('ux_dr34_ux_dr23_vertical_rhythm_and_insets', (tester) async {
@@ -140,6 +147,74 @@ void main() {
     final toggle = tester.getRect(switchOf('upper'));
     expect(toggle.width, 59);
     expect(nav.right - (toggle.right - (59 - 51) / 2), moreOrLessEquals(10));
+
+    // Nhãn mọi hàng thụt 16.
+    for (final label in _rowLabels) {
+      expect(
+        tester.getTopLeft(find.text(label)).dx,
+        PakSpacing.cellInset,
+        reason: label,
+      );
+    }
+  });
+
+  for (final appearance in [Appearance.light, Appearance.dark]) {
+    testWidgets('ux_dr22_ux_dr01_group_separators_${appearance.name}', (
+      tester,
+    ) async {
+      usePhoneView(tester);
+      await openGenerator(tester, appearance: appearance);
+
+      final color = appearance == Appearance.dark
+          ? PakColors.separator.darkColor
+          : PakColors.separator.color;
+      final lines = find.descendant(
+        of: find.byKey(const ValueKey('generator.scroll')),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color.toARGB32() == color.toARGB32(),
+        ),
+      );
+      final rects = [
+        for (final element in lines.evaluate())
+          tester.getRect(find.byElementPredicate((e) => e == element)),
+      ];
+      // Đầu và cuối nhóm chạy hết bề ngang, giữa hai hàng thụt 16.
+      const inset = PakSpacing.cellInset;
+      expect(rects.map((r) => r.left), [
+        ...[0, inset, inset, inset, 0],
+        ...[0, inset, 0],
+      ]);
+      for (final rect in rects) {
+        expect(rect.right, 390);
+        expect(rect.height, moreOrLessEquals(1 / 3));
+      }
+    });
+  }
+
+  testWidgets('ux_dr34_max_text_scale_on_narrow_screen', (tester) async {
+    usePhoneView(tester);
+    await openGenerator(
+      tester,
+      criteria: GenSettings.defaults.copyWith(length: genLengthMax),
+    );
+    tester.view.physicalSize = const Size(960, 1704);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // Hàng bộ ký tự xuống dòng mà chữ vẫn cách đường kẻ trên và dưới.
+    final text = find.text(genSpecialChars);
+    await tester.ensureVisible(text);
+    await tester.pumpAndSettle();
+    final row = tester.getRect(
+      find.ancestor(of: text, matching: find.byType(ConstrainedBox)).first,
+    );
+    final label = tester.getRect(text);
+    expect(label.height, greaterThan(2 * 22 * 1.3 - 1));
+    expect(label.top - row.top, moreOrLessEquals(11));
+    expect(row.bottom - label.bottom, moreOrLessEquals(11));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('ux_dr49_tablet_column_is_centered_at_672', (tester) async {
@@ -422,6 +497,12 @@ void main() {
       tester.getSemantics(switchOf('upper')),
       isSemantics(label: 'Chữ hoa (A–Z)', isToggled: true, hasTapAction: true),
     );
+
+    // Hành động trợ năng của refresh sinh mật khẩu mới thật.
+    final before = shownPassword(tester);
+    tester.semantics.tap(find.semantics.byLabel('Tạo mật khẩu khác'));
+    await tester.pumpAndSettle();
+    expect(shownPassword(tester), isNot(before));
     handle.dispose();
   });
 
@@ -430,14 +511,7 @@ void main() {
     await openGenerator(tester, appearance: Appearance.dark);
 
     int dark(CupertinoDynamicColor c) => c.darkColor.toARGB32();
-    for (final label in [
-      'Độ dài mật khẩu',
-      'Chữ hoa (A–Z)',
-      'Chữ thường (a–z)',
-      'Chữ số (0–9)',
-      'Ký tự đặc biệt',
-      genSpecialChars,
-    ]) {
+    for (final label in _rowLabels) {
       expect(
         renderedTextColor(tester, label),
         dark(PakColors.inkPrimary),
@@ -476,6 +550,27 @@ void main() {
       (history.painter! as HistoryIconPainter).color.toARGB32(),
       dark(PakColors.inkPrimary),
     );
+    // Vòng, mũi tên cùng kim đồng hồ, và bốn chấm đều được vẽ.
+    final ink = PakColors.inkPrimary.darkColor;
+    expect(
+      tester.renderObject(
+        find.descendant(
+          of: find.byType(HistoryIcon),
+          matching: find.byType(CustomPaint),
+        ),
+      ),
+      paints
+        ..arc(color: ink, style: PaintingStyle.stroke)
+        ..path(color: ink, style: PaintingStyle.stroke)
+        ..circle(color: ink)
+        ..circle(color: ink)
+        ..circle(color: ink)
+        ..circle(color: ink),
+    );
+    final chevron = tester.widget<Icon>(
+      find.descendant(of: lengthRowFinder, matching: find.byType(Icon)),
+    );
+    expect(chevron.color!.toARGB32(), dark(PakColors.inkSecondary));
     final refresh = tester.widget<Icon>(
       find.descendant(of: refreshFinder, matching: find.byType(Icon)),
     );

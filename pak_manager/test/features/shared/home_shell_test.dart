@@ -7,7 +7,6 @@ import 'package:pak_manager/services/settings_store.dart';
 
 import '../../support/account_fakes.dart';
 import '../../support/port_fakes.dart';
-import '../generator/generator_test_support.dart' show tapTab;
 
 // UX-DR29: bấm lại tab đang chọn thì cuộn về đầu.
 
