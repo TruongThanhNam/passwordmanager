@@ -61,6 +61,10 @@
   "discardTitle": "Bỏ thay đổi?",
   "discardKeepEditing": "Tiếp tục sửa",
   "discardDiscard": "Bỏ thay đổi",
+  "draftTitle": "Tiếp tục bản nháp?",
+  "draftBody": "Bạn có một card chưa lưu.",
+  "draftDiscard": "Bỏ bản nháp",
+  "draftContinue": "Tiếp tục",
   "copy": "Copy",
   "toastCopied": "Đã copy"
 }

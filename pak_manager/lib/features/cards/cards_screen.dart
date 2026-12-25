@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/model/card_draft.dart';
 import '../../core/model/vault_card.dart';
 import '../../core/search/normalize.dart';
 import '../../l10n/app_localizations.dart';
@@ -74,6 +75,10 @@ enum _CardAction { edit, delete }
 /// Nút ⋯ (FR-23) mở S8 "Sửa" / "Xóa": "Sửa" mở S10, "Xóa" hỏi S13 rồi gọi
 /// `VaultSession.deleteCard`; ghi lỗi thì alert `card.deleteFailed`.
 ///
+/// Bản nháp (FR-26, UX-DR44): phiên mở ra đã có bản nháp thì hỏi S6 trước khi
+/// hiện danh sách (nền chỉ có khung, không danh sách, không empty-state).
+/// "Tiếp tục" mở S9/S10 với dữ liệu nháp, "Bỏ bản nháp" xóa, Back giữ.
+///
 /// Copy (FR-64, FR-65) ghi qua `clipboardServiceProvider`; [Copied] thì hiện
 /// toast `toast.copied` qua `toastProvider`, [CopyFailed] thì im lặng.
 ///
@@ -99,6 +104,9 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
   /// xóa): chặn bấm lặp.
   bool _flowActive = false;
 
+  /// S6 chưa đóng: vùng danh sách để trống.
+  bool _askingDraft = false;
+
   /// Id các card đang hiện mật khẩu.
   final Set<String> _revealed = {};
 
@@ -121,7 +129,23 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
         setState(_pruneMissing);
       }
     });
+    if (_currentDraft() case final draft?) {
+      _askingDraft = true;
+      // Navigator gốc chỉ nhận route sau khung hình đầu.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_runFlow(() => _askDraft(draft)));
+        }
+      });
+    }
   }
+
+  /// Bản nháp của phiên; `null` khi không có hoặc phiên đã khóa.
+  CardDraft? _currentDraft() =>
+      switch (ref.read(vaultSessionProvider).readDraft()) {
+        SessionOk(:final value) => value,
+        SessionLocked() => null,
+      };
 
   @override
   void didUpdateWidget(CardsScreen oldWidget) {
@@ -220,6 +244,64 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
     }
   }
 
+  /// S6 "Tiếp tục bản nháp?", rồi S9/S10 khi chọn "Tiếp tục".
+  Future<void> _askDraft(CardDraft draft) async {
+    final resume = await ref
+        .read(modalPresenterProvider)
+        .showAlert<bool>(
+          builder: (context) {
+            final l10n = AppLocalizations.of(context);
+            return PakAlertDialog(
+              title: l10n.draftTitle,
+              body: l10n.draftBody,
+              actions: [
+                PakAlertAction(
+                  label: l10n.draftDiscard,
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+                PakAlertAction(
+                  label: l10n.draftContinue,
+                  emphasis: true,
+                  onPressed: () => Navigator.of(context).pop(true),
+                ),
+              ],
+            );
+          },
+        );
+    if (!mounted) {
+      return;
+    }
+    setState(() => _askingDraft = false);
+    switch (resume) {
+      case true:
+        await _resumeDraft(draft);
+      case false:
+        unawaited(ref.read(vaultSessionProvider).discardDraft());
+      case null:
+        // Back: giữ bản nháp, lần đăng nhập sau hỏi lại.
+        break;
+    }
+  }
+
+  Future<void> _resumeDraft(CardDraft draft) async {
+    final VaultCard? initial;
+    switch (draft.mode) {
+      case CardDraftMode.create:
+        initial = null;
+      case CardDraftMode.edit:
+        final cards = switch (ref.read(vaultSessionProvider).readCards()) {
+          SessionOk(:final value) => value,
+          SessionLocked() => const <VaultCard>[],
+        };
+        initial = cards.where((c) => c.id == draft.cardId).firstOrNull;
+        if (initial == null) {
+          // `AccountService.unlock` đã lọc: chỉ tới đây khi phiên vừa khóa.
+          return;
+        }
+    }
+    await _showForm(draft.cardId, initial: initial, draft: draft);
+  }
+
   /// S8 → S10 hoặc S13.
   Future<void> _openMenu(BuildContext anchor, VaultCard card) async {
     final l10n = AppLocalizations.of(context);
@@ -241,7 +323,7 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
     }
     switch (action) {
       case _CardAction.edit:
-        await _showForm(card.id, card);
+        await _showForm(card.id, initial: card);
       case _CardAction.delete:
         await _deleteCard(card);
       case null:
@@ -249,15 +331,36 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
     }
   }
 
-  /// S9, hoặc S10 khi có [initial].
-  Future<void> _showForm(String id, [VaultCard? initial]) async {
+  /// S9, hoặc S10 khi có [initial]; [draft] khác `null` thì điền sẵn bản nháp.
+  Future<void> _showForm(
+    String id, {
+    VaultCard? initial,
+    CardDraft? draft,
+  }) async {
+    final session = ref.read(vaultSessionProvider);
+    // Bản nháp của form khác (sau Back ở S6): form này đóng mà chưa đổi gì thì
+    // bản nháp đó phải còn.
+    final untouched = draft == null ? _currentDraft() : null;
     final saved = await ref
         .read(modalPresenterProvider)
         .showSheet<VaultCard>(
-          builder: (context, handle) =>
-              CardFormSheet(cardId: id, handle: handle, initial: initial),
+          policy: draft == null
+              ? ModalDismissPolicy.dismissible
+              : ModalDismissPolicy.confirmIfDirty,
+          builder: (context, handle) => CardFormSheet(
+            cardId: id,
+            handle: handle,
+            initial: initial,
+            draft: draft,
+          ),
         );
-    if (!mounted || saved == null) {
+    if (!mounted) {
+      return;
+    }
+    if (saved == null) {
+      if (!identical(_currentDraft(), untouched)) {
+        unawaited(session.discardDraft());
+      }
       return;
     }
     if (!titleMatcher(_search.text)(saved.title)) {
@@ -361,7 +464,9 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: visible.isEmpty
+                  child: _askingDraft
+                      ? const SizedBox.shrink()
+                      : visible.isEmpty
                       ? _EmptyState(
                           cards.isEmpty
                               ? l10n.emptyCards

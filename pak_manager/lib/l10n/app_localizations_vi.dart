@@ -213,6 +213,18 @@ class AppLocalizationsVi extends AppLocalizations {
   String get discardDiscard => 'Bỏ thay đổi';
 
   @override
+  String get draftTitle => 'Tiếp tục bản nháp?';
+
+  @override
+  String get draftBody => 'Bạn có một card chưa lưu.';
+
+  @override
+  String get draftDiscard => 'Bỏ bản nháp';
+
+  @override
+  String get draftContinue => 'Tiếp tục';
+
+  @override
   String get copy => 'Copy';
 
   @override

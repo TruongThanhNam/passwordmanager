@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/crypto/random_source.dart';
 import 'package:pak_manager/core/format/vault_file_codec.dart';
+import 'package:pak_manager/core/model/card_draft.dart';
 import 'package:pak_manager/core/model/recent_entry.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -391,5 +392,120 @@ void main() {
     ) as VaultFileOk<List<VaultCard>>).value;
 
     expect(() => cards.add(fixtureCards.first), throwsUnsupportedError);
+  });
+
+  group('draft (story 3.6)', () {
+    Map<String, Object?> draftJson() => <String, Object?>{
+      'v': 1,
+      'mode': 'create',
+      'cardId': '3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b',
+      'title': 'Example Mail',
+      'username': '',
+      'password': '',
+      'note': '',
+      'updatedAt': 1762394400000,
+    };
+
+    VaultFileResult<CardDraft> decodeJson(Object? json) =>
+        codec.decodeDraft(seal(jsonEncode(json), 'draft'), dek);
+
+    void expectCorrupt(VaultFileResult<CardDraft> result, String reason) =>
+        expect(result, isA<VaultFileCorrupt<CardDraft>>(), reason: reason);
+
+    CardDraft draft({String? cardId, int updatedAt = 0}) => CardDraft(
+      mode: CardDraftMode.create,
+      cardId: cardId ?? fixtureDraft.cardId,
+      title: '',
+      username: '',
+      password: '',
+      note: '',
+      updatedAt: updatedAt,
+    );
+
+    test('ad20_encode_draft_matches_fixture_byte_for_byte', () {
+      final random = QueueRandomSource([fixtureDraftNonce()]);
+
+      final out = VaultFileCodec(sodium, random).encodeDraft(fixtureDraft, dek);
+
+      expect(out, vaultFixture('draft'));
+      expect(random.requested, [24]);
+    });
+
+    test('ad20_decode_fixture_draft', () {
+      final result = codec.decodeDraft(vaultFixture('draft'), dek);
+
+      expect((result as VaultFileOk).value, fixtureDraft);
+    });
+
+    test('ad20_draft_plaintext_has_ad20_key_order', () {
+      final plain = utf8.decode(
+        open(codec.encodeDraft(fixtureDraft, dek)!, 'draft'),
+      );
+
+      expect(
+        plain,
+        '{"v":1,"mode":"edit",'
+        '"cardId":"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",'
+        '"title":"Ngân hàng giả (đang sửa)","username":"nguyen.van.a",'
+        '"password":"","note":"Bản nháp giả, còn thiếu mật khẩu.",'
+        '"updatedAt":1762394400000}',
+      );
+    });
+
+    test('ad16_draft_round_trips_with_fresh_nonce', () {
+      for (final mode in CardDraftMode.values) {
+        final value = CardDraft(
+          mode: mode,
+          cardId: fixtureDraft.cardId,
+          title: 'a',
+          username: 'b',
+          password: 'c',
+          note: 'd\n"e"',
+          updatedAt: 0,
+        );
+        final a = codec.encodeDraft(value, dek)!;
+        final b = codec.encodeDraft(value, dek)!;
+        expect(a.sublist(0, 24), isNot(b.sublist(0, 24)));
+        expect((codec.decodeDraft(a, dek) as VaultFileOk).value, value);
+      }
+    });
+
+    test('ad20_encode_rejects_draft_decode_would_reject', () {
+      for (final bad in [
+        draft(cardId: fixtureDraft.cardId.toUpperCase()),
+        draft(cardId: ''),
+        draft(updatedAt: -1),
+      ]) {
+        expect(codec.encodeDraft(bad, dek), isNull, reason: '$bad');
+      }
+      final short = sodium.secureCopy(seq(0, 16));
+      addTearDown(short.dispose);
+      expect(codec.encodeDraft(fixtureDraft, short), isNull);
+    });
+
+    test('ad20_bad_draft_schema_is_corrupt', () {
+      expect(decodeJson(draftJson()), isA<VaultFileOk<CardDraft>>());
+      for (final key in draftJson().keys) {
+        expectCorrupt(decodeJson(draftJson()..remove(key)), 'thiếu $key');
+        expectCorrupt(decodeJson(draftJson()..[key] = null), '$key null');
+        expectCorrupt(decodeJson(draftJson()..[key] = 1.5), '$key 1.5');
+      }
+      for (final (key, value) in [
+        ('v', 2),
+        ('mode', 'delete'),
+        ('cardId', 'not-a-uuid'),
+        ('updatedAt', -1),
+      ]) {
+        expectCorrupt(decodeJson(draftJson()..[key] = value), '$key $value');
+      }
+    });
+
+    test('ad20_tampered_or_swapped_draft_is_corrupt', () {
+      final file = vaultFixture('draft');
+      file[30] ^= 1;
+      expectCorrupt(codec.decodeDraft(file, dek), 'lật bit');
+      expectCorrupt(codec.decodeDraft(const [], dek), 'rỗng');
+      expectCorrupt(codec.decodeDraft(vaultFixture('cards'), dek), 'tráo file');
+    });
   });
 }

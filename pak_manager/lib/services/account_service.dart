@@ -13,6 +13,7 @@ import '../core/format/vault_file_codec.dart';
 import '../core/guard/guard_state.dart' show maxAttempts;
 import '../core/io/atomic_file_writer.dart';
 import '../core/io/pak_paths.dart';
+import '../core/model/card_draft.dart';
 import '../core/model/recent_entry.dart';
 import '../core/model/vault_card.dart';
 import '../core/ports/file_sync_port.dart';
@@ -208,10 +209,11 @@ class AccountService {
        _nowUtcMs = nowUtcMs ?? _systemUtcMs,
        _entityType = entityType ?? _lstat;
 
-  /// Trần kích thước `cards`/`recent` (16 MiB), cùng một số cho cả hai
+  /// Trần kích thước `cards`/`recent`/`draft` (16 MiB), cùng một số cho cả hai
   /// chiều: mở khóa không đọc file lớn hơn ([UnlockCorrupt], không đọc cả
   /// file vào RAM), và `VaultSession.upsertCard` không ghi file lớn hơn
-  /// (`DW-2.5-2`), nên file nào ghi được thì mở được.
+  /// (`DW-2.5-2`), nên file nào ghi được thì mở được. `draft` vượt trần thì
+  /// không được ghi, và bị bỏ qua lúc mở khóa.
   static const maxDataFileBytes = 16 * 1024 * 1024;
 
   final SodiumSumo _sodium;
@@ -230,7 +232,7 @@ class AccountService {
   /// không phải hạn (hạn đo bằng đồng hồ đơn điệu, AD-9).
   final int Function() _nowUtcMs;
 
-  /// Trần đọc và ghi của `cards`/`recent` ([maxDataFileBytes]; test tiêm số
+  /// Trần đọc và ghi của `cards`/`recent`/`draft` ([maxDataFileBytes]; test tiêm số
   /// nhỏ).
   final int _dataFileCap;
 
@@ -425,10 +427,15 @@ class AccountService {
   /// chứ không phải [UnlockUnavailable]: lời khuyên khởi động lại app sẽ dẫn
   /// tới lần mở thấy 10 và xóa vault.
   ///
-  /// Chỉ ghi `guard`, không ghi hay xóa file vault nào. Bản `Uint8List` của
-  /// mật khẩu luôn bị wipe; KEK luôn bị hủy; DEK bị hủy trừ khi đã chuyển cho
-  /// [VaultSession]. Gọi chồng khi lần trước chưa xong thì trả [UnlockBusy]
-  /// ngay: chỉ người gọi đầu nhận phiên.
+  /// `draft` không bao giờ dẫn tới [UnlockCorrupt] (ngoại lệ của AD-20): file
+  /// thiếu, hỏng hay vượt trần là không có bản nháp, và file được để nguyên.
+  /// Bản nháp thừa ([CardDraft.isRedundantFor], AD-7) bị xóa qua hàng đợi của
+  /// phiên mới; xóa lỗi thì lần mở khóa sau lọc lại.
+  ///
+  /// Ngoài bản nháp thừa đó, chỉ ghi `guard`, không ghi hay xóa file vault
+  /// nào. Bản `Uint8List` của mật khẩu luôn bị wipe; KEK luôn bị hủy; DEK bị
+  /// hủy trừ khi đã chuyển cho [VaultSession]. Gọi chồng khi lần trước chưa
+  /// xong thì trả [UnlockBusy] ngay: chỉ người gọi đầu nhận phiên.
   Future<UnlockResult> unlock(String password) async {
     // Kiểm và đặt cờ trước `await` đầu tiên: lần gọi chồng luôn thấy cờ.
     if (_unlocking) {
@@ -531,13 +538,25 @@ class AccountService {
           recent is! VaultFileOk<List<RecentEntry>>) {
         return const UnlockCorrupt();
       }
+      final draftBytes = await _readCapped(_paths.draftFile, _dataFileCap);
+      final draft = switch (draftBytes) {
+        null => null,
+        final bytes => switch (files.decodeDraft(bytes, dek)) {
+          VaultFileOk(:final value) => value,
+          VaultFileCorrupt() => null,
+        },
+      };
       final session = VaultSession(
         dek: dek,
         cards: cards.value,
         recent: recent.value,
         cardStore: _cardStore(),
+        draft: draft,
       );
       dek = null; // Đã chuyển quyền sở hữu cho phiên.
+      if (draft != null && draft.isRedundantFor(cards.value)) {
+        await session.discardDraft();
+      }
       return UnlockSuccess(session);
     } on Object {
       return const UnlockCorrupt();
@@ -550,12 +569,13 @@ class AccountService {
     }
   }
 
-  /// Đường ghi `vault/cards` của một phiên (AD-7, `DW-2.5-2`).
+  /// Đường ghi `vault/cards` và `vault/draft` của một phiên (AD-7, `DW-2.5-2`).
   CardStorePort _cardStore() => _VaultCardStore(
     codec: VaultFileCodec(_sodium, _random),
     random: _random,
     writer: _writer,
-    path: _paths.cardsFile,
+    fileSync: _fileSync,
+    paths: _paths,
     nowUtcMs: _nowUtcMs,
     maxBytes: _dataFileCap,
   );
@@ -605,13 +625,14 @@ class AccountService {
 }
 
 /// [CardStorePort] của phiên: `VaultFileCodec.encodeCards` → kiểm trần →
-/// `AtomicFileWriter` vào `vault/cards`.
+/// `AtomicFileWriter` vào `vault/cards`; `vault/draft` cùng đường, cùng trần.
 final class _VaultCardStore implements CardStorePort {
   _VaultCardStore({
     required this._codec,
     required this._random,
     required this._writer,
-    required this._path,
+    required this._fileSync,
+    required this._paths,
     required this._nowUtcMs,
     required this._maxBytes,
   });
@@ -619,7 +640,8 @@ final class _VaultCardStore implements CardStorePort {
   final VaultFileCodec _codec;
   final RandomSource _random;
   final AtomicFileWriter _writer;
-  final String _path;
+  final FileSyncPort _fileSync;
+  final PakPaths _paths;
   final int Function() _nowUtcMs;
   final int _maxBytes;
 
@@ -640,12 +662,41 @@ final class _VaultCardStore implements CardStorePort {
       if (bytes.length > _maxBytes) {
         return const CardWriteTooLarge();
       }
-      return switch (await _writer.write(_path, bytes)) {
+      return switch (await _writer.write(_paths.cardsFile, bytes)) {
         AtomicWriteSuccess() => const CardWriteSuccess(),
         AtomicWriteFailure() => const CardWriteFailure(),
       };
     } on Object {
       return const CardWriteFailure();
+    }
+  }
+
+  @override
+  Future<bool> writeDraft(CardDraft draft, SecureKey dek) async {
+    try {
+      final bytes = _codec.encodeDraft(draft, dek);
+      if (bytes == null || bytes.length > _maxBytes) {
+        return false;
+      }
+      return await _writer.write(_paths.draftFile, bytes) is AtomicWriteSuccess;
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Xóa rồi fsync `vault/` để lần xóa bền qua mất điện. fsync lỗi là chưa
+  /// xong: lần thử lại chạy tiếp dù file đã mất.
+  @override
+  Future<bool> deleteDraft() async {
+    try {
+      final file = File(_paths.draftFile);
+      if (await file.exists()) {
+        await file.delete();
+      }
+      await _fileSync.fsyncDirectory(_paths.vaultDir);
+      return true;
+    } on Object {
+      return false;
     }
   }
 }

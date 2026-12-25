@@ -7,6 +7,9 @@ import 'vault_session.dart';
 /// Hook của một bước trong trình tự khóa; mặc định không làm gì.
 typedef LockHook = Future<void> Function();
 
+/// Hook flush bản nháp của phiên đang khóa.
+typedef FlushDraftHook = Future<void> Function(VaultSession session);
+
 /// Dựng `Timer` đánh thức (test thay bằng fake).
 typedef TimerFactory = Timer Function(Duration duration, void Function() wake);
 
@@ -14,6 +17,8 @@ Timer _realTimer(Duration duration, void Function() wake) =>
     Timer(duration, wake);
 
 Future<void> _noop() async {}
+
+Future<void> _flushSessionDraft(VaultSession session) => session.flushDraft();
 
 /// Chủ của phiên đang mở (AD-9): nơi duy nhất gọi [VaultSession.lock] và giữ
 /// epoch của cây UI.
@@ -31,7 +36,7 @@ Future<void> _noop() async {}
 /// `Timer` chỉ đánh thức [evaluate]. Không có [clock] thì không tự khóa.
 final class SessionController {
   SessionController({
-    this.flushDraft = _noop,
+    this.flushDraft = _flushSessionDraft,
     this.awaitPendingWrites = _noop,
     this.cancelUnstarted = _noop,
     this.clearClipboardIfOurs = _noop,
@@ -50,7 +55,8 @@ final class SessionController {
 
   final TimerFactory timerFactory;
 
-  final LockHook flushDraft;
+  /// Mặc định [VaultSession.flushDraft] (FR-26).
+  final FlushDraftHook flushDraft;
   final LockHook awaitPendingWrites;
   final LockHook cancelUnstarted;
   final LockHook clearClipboardIfOurs;
@@ -126,10 +132,17 @@ final class SessionController {
   }
 
   /// App vừa vào nền (lần đầu `hidden`/`paused` sau `resumed`): chụp
-  /// `autolockMin` hiện tại và mốc nền, hẹn timer.
+  /// `autolockMin` hiện tại và mốc nền, hẹn timer. Bản nháp đang chờ được
+  /// flush ngay, kể cả khi không có [clock]: OS có thể treo hoặc tắt app
+  /// trước hạn debounce (FR-26).
   void enteredBackground() {
+    final session = _session;
+    if (session == null) {
+      return;
+    }
+    unawaited(_guard(() => flushDraft(session)));
     final clock = this.clock;
-    if (clock == null || _session == null) {
+    if (clock == null) {
       return;
     }
     _inBackground = true;
@@ -291,8 +304,8 @@ final class SessionController {
     _timer?.cancel();
     _timer = null;
     try {
-      // flushDraft có thể ghi qua `session.run`: chỉ chặn hàng đợi sau bước này.
-      await _guard(flushDraft);
+      // flushDraft ghi qua `session.run`: chỉ chặn hàng đợi sau bước này.
+      await _guard(() => flushDraft(session));
       session.holdQueue();
       await _guard(awaitPendingWrites);
       await _guard(cancelUnstarted);

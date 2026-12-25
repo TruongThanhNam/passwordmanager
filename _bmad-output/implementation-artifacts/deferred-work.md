@@ -415,3 +415,23 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-5-sua-va-xoa-card.md`
   summary: `epic-3-context.md` (mục UX, Tìm kiếm) chưa ghi luật mới của UX-DR46 - card vừa lưu (S9, S10) không khớp từ khóa thì xóa từ khóa. Story 3.6 sửa cùng luồng lưu và đọc file này, nên có thể bỏ sót luật.
   evidence: Low (review story 3.5 vòng 2, acceptance-auditor). `epics.md` và EXPERIENCE.md đã có luật. Cập nhật file ngữ cảnh trước khi bắt đầu story 3.6.
+  status: done — 2026-12-25 — SHA c702d88 (story 3.6): `epic-3-context.md` biên dịch lại, mục UX ghi luật xóa từ khóa khi card vừa lưu không khớp, kể cả form mở từ bản nháp.
+
+## Deferred from: review of spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md (2026-12-25)
+
+- id: DW-3.6-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md`
+  summary: Lưu card mới báo lỗi trong khi `cards` đã lên đĩa (`DW-3.5-1`), người dùng gõ tiếp rồi app khóa thì lần mở khóa sau bỏ bản nháp không hỏi, vì `create` mà `cardId` đã có trong `cards`. Card còn nội dung lúc bấm Lưu, phần gõ sau đó mất.
+  evidence: Medium, hiếm (review story 3.6, blind-hunter và edge-case-hunter; đọc code, chưa tái hiện). `CardDraft.isRedundantFor` với `create` chỉ xét id, đúng AD-7. Sửa cùng `DW-3.5-1`, hoặc khi nội dung khác card thì giữ bản nháp và mở lại ở chế độ sửa.
+
+## Deferred from: code review of spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md (2026-12-25)
+
+- id: DW-3.6-2
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md`
+  summary: Xóa card báo lỗi trong khi `cards` đã lên đĩa (`DW-3.5-1`), người dùng sửa tiếp chính card đó rồi app khóa thì lần mở khóa sau bỏ bản nháp sửa không hỏi, vì `edit` mà `cardId` không còn trong `cards`. Mất cả card lẫn phần đang sửa.
+  evidence: Medium, hiếm (code review story 3.6, edge-case-hunter; đọc code, chưa tái hiện). `CardDraft.isRedundantFor` với `edit` trả `true` khi không thấy card, đúng AD-7. Cùng gốc với `DW-3.6-1`; sửa cùng `DW-3.5-1`.
+
+- id: DW-3.6-3
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md`
+  summary: `epic-3-context.md` lệch với code story 3.6 - thiếu bước ghi bản nháp đang chờ trước `cards`, thiếu luật xóa card thì hủy bản nháp cùng `cardId`, và vẫn ghi việc xem lại `createdAt` là đang mở dù 3.6 đã quyết giữ nguyên.
+  evidence: Low (code review story 3.6, blind-hunter). 3.6 là story cuối của Epic 3; biên dịch lại file nếu Epic 3 có thêm story hoặc sửa lỗi.
