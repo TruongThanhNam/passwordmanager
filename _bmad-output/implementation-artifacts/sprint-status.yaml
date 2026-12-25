@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-02-2026 16:41
-last_updated: 12-25-2026 14:42
+last_updated: 12-25-2026 14:48
 project: passwordmanager
 project_key: NOKEY
 tracking_system: file-system
@@ -264,21 +264,21 @@ action_items:
       chú dài, thông báo lưu lỗi luôn thấy được, con trỏ nằm trên bàn phím; kèm test
       Ghi chú 60 dòng và bàn phím mở; làm trước Epic 4"
     owner: "dev (Amelia)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
   - id: "epic-3-retro-item-24-thêm-test-đầu-cuối-với-accountservice-th"
     epic: 3
     action: "Thêm test đầu-cuối với AccountService thật, test tìm rồi copy với nhiều
       card (UJ-1), test nháp được ghi khi khóa qua factory của main.dart"
     owner: "dev (Amelia)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
   - id: "epic-3-retro-item-25-khôi-phục-6-tên-test-bị-f207fc6-đổi-nhầm"
     epic: 3
     action: "Khôi phục 6 tên test bị f207fc6 đổi nhầm thành accountPassword trong
       account_service_create_test và account_service_unlock_test"
     owner: "dev (Amelia)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
   - id: "epic-3-retro-item-26-quyết-định-hành-vi-khi-chọn-sửa-trên-chí"
     epic: 3
@@ -327,5 +327,5 @@ action_items:
     action: "Sửa trên card đang có bản nháp sửa của chính nó thì mở S10 với dữ liệu
       nháp, kèm test (quyết định 2026-12-25)"
     owner: "dev (Amelia)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-3-retro-2026-12-25.md"
