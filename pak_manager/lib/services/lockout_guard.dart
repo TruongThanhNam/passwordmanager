@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:sodium/sodium_sumo.dart';
@@ -7,6 +6,7 @@ import '../core/crypto/wipe.dart';
 import '../core/format/guard_codec.dart';
 import '../core/guard/guard_state.dart';
 import '../core/io/atomic_file_writer.dart';
+import '../core/io/file_io.dart';
 import '../core/ports/clock_port.dart';
 
 /// Chủ duy nhất của file `guard` (AD-8): bộ đếm lần nhập sai bền vững và mốc
@@ -81,7 +81,7 @@ final class LockoutGuard {
   /// `WipeCoordinator.resumeIfNeeded` trước và không gọi [normalize] khi
   /// `wiping` hoặc `failCount` ≥ 10.
   Future<void> normalize({required bool hasAccount}) => _serial(() async {
-    final bytes = await _readCapped(_path);
+    final bytes = await readCapped(_path, maxFileBytes, followLinks: false);
     final decoded = bytes == null
         ? const GuardUnreadable()
         : GuardCodec.decode(bytes);
@@ -103,7 +103,7 @@ final class LockoutGuard {
   /// [GuardState.initial]. Không ghi, không đọc đồng hồ. Dùng cho
   /// `WipeCoordinator.resumeIfNeeded` trước khi quyết định xóa.
   Future<void> load() => _serial(() async {
-    final bytes = await _readCapped(_path);
+    final bytes = await readCapped(_path, maxFileBytes, followLinks: false);
     final decoded = bytes == null
         ? const GuardUnreadable()
         : GuardCodec.decode(bytes);
@@ -300,26 +300,5 @@ final class LockoutGuard {
     } on Object {
       return false;
     }
-  }
-}
-
-/// Bytes của file, hoặc `null` khi không có file, không phải file thường,
-/// lớn hơn [LockoutGuard.maxFileBytes] hay đọc lỗi.
-Future<List<int>?> _readCapped(String path) async {
-  try {
-    if (await FileSystemEntity.type(path, followLinks: false) !=
-        FileSystemEntityType.file) {
-      return null;
-    }
-    final raf = await File(path).open();
-    try {
-      // Đọc dư một byte để phát hiện file vượt ngưỡng.
-      final bytes = await raf.read(LockoutGuard.maxFileBytes + 1);
-      return bytes.length > LockoutGuard.maxFileBytes ? null : bytes;
-    } finally {
-      await raf.close();
-    }
-  } on Object {
-    return null;
   }
 }

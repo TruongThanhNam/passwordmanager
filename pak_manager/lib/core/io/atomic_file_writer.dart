@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../ports/file_sync_port.dart';
+import 'file_io.dart';
 
 /// Các bước của một lần ghi nguyên tử, theo thứ tự.
 enum AtomicWriteStep {
@@ -104,18 +105,8 @@ final class AtomicFileWriter {
       if (renamed) {
         return const AtomicWriteFailure(AtomicWriteError.notDurable);
       }
-      await _deleteQuietly(tmp);
+      await deleteQuietly(tmp.path);
       return const AtomicWriteFailure(AtomicWriteError.io);
     }
-  }
-}
-
-Future<void> _deleteQuietly(File file) async {
-  try {
-    if (await file.exists()) {
-      await file.delete();
-    }
-  } on Object {
-    // File tạm sót lại sẽ được dọn khi khởi động.
   }
 }
