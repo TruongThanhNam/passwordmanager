@@ -11,6 +11,7 @@ import 'package:pak_manager/features/shared/pak_buttons.dart';
 import 'package:pak_manager/features/shared/popup_menu.dart';
 import 'package:pak_manager/features/shared/session_gate.dart';
 import 'package:pak_manager/features/shared/theme/pak_colors.dart';
+import 'package:pak_manager/features/shared/theme/pak_radius.dart';
 import 'package:pak_manager/features/shared/theme/pak_spacing.dart';
 
 import '../../support/account_fakes.dart';
@@ -62,6 +63,37 @@ Future<void> back(WidgetTester tester) async {
 Future<void> swipeDown(WidgetTester tester, String onText) async {
   await tester.drag(find.text(onText), const Offset(0, 400));
   await tester.pumpAndSettle();
+}
+
+/// Mở panel đáy: thanh trên chữ 'thanh' cao 60, bên dưới là vùng cuộn cao
+/// 200. Trả future kết quả và hàm đóng.
+Future<({Future<int?> result, void Function([int?]) close})> openPanel(
+  WidgetTester tester,
+  ModalPresenter presenter,
+) async {
+  late void Function([int?]) close;
+  final result = presenter.showPanel<int>(
+    builder: (context, c) {
+      close = c;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 60, child: Center(child: Text('thanh'))),
+          SizedBox(
+            height: 200,
+            child: ListView(
+              children: [
+                for (var i = 0; i < 20; i++)
+                  SizedBox(height: 40, child: Text('hàng $i')),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
+  await tester.pumpAndSettle();
+  return (result: result, close: close);
 }
 
 void main() {
@@ -404,4 +436,138 @@ void main() {
     expect(find.text('tầng hai'), findsOneWidget);
     expect(presenter.sheetDepth, 2);
   });
+
+  testWidgets('ad23_ux_dr18_panel_closes_by_back_scrim_swipe_or_close', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    final presenter = await enterShell(tester);
+
+    var panel = await openPanel(tester, presenter);
+    expect(find.text('thanh'), findsOneWidget);
+    expect(presenter.sheetDepth, 0);
+    await back(tester);
+    expect(find.text('thanh'), findsNothing);
+    expect(await panel.result, isNull);
+
+    panel = await openPanel(tester, presenter);
+    await tester.tapAt(const Offset(200, 100));
+    await tester.pumpAndSettle();
+    expect(find.text('thanh'), findsNothing);
+    expect(await panel.result, isNull);
+
+    panel = await openPanel(tester, presenter);
+    await swipeDown(tester, 'thanh');
+    expect(find.text('thanh'), findsNothing);
+    expect(await panel.result, isNull);
+
+    panel = await openPanel(tester, presenter);
+    panel.close(7);
+    await tester.pumpAndSettle();
+    expect(find.text('thanh'), findsNothing);
+    expect(await panel.result, 7);
+  });
+
+  testWidgets('ux_dr18_short_drag_or_drag_inside_scroll_keeps_panel', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    final presenter = await enterShell(tester);
+    await openPanel(tester, presenter);
+
+    // Kéo chậm chưa tới ngưỡng; các lần kéo rời không cộng dồn.
+    for (var i = 0; i < 3; i++) {
+      await tester.drag(find.text('thanh'), const Offset(0, 60));
+      await tester.pumpAndSettle();
+      expect(find.text('thanh'), findsOneWidget);
+    }
+    // Kéo lên, dù dài, không đóng.
+    await tester.drag(find.text('thanh'), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(find.text('thanh'), findsOneWidget);
+    // Vùng cuộn đang ở đầu: kéo quá đầu không phải vuốt đóng.
+    await swipeDown(tester, 'hàng 0');
+    expect(find.text('thanh'), findsOneWidget);
+  });
+
+  testWidgets('ux_dr18_short_flick_down_closes_panel_flick_up_does_not', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    final presenter = await enterShell(tester);
+    await openPanel(tester, presenter);
+    const speed = modalFlickDismissVelocity * 2;
+
+    await tester.fling(find.text('thanh'), const Offset(0, -50), speed);
+    await tester.pumpAndSettle();
+    expect(find.text('thanh'), findsOneWidget);
+
+    // Ngắn và chậm hơn ngưỡng hất: vẫn mở.
+    await tester.fling(
+      find.text('thanh'),
+      const Offset(0, 50),
+      modalFlickDismissVelocity / 2,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('thanh'), findsOneWidget);
+
+    await tester.fling(find.text('thanh'), const Offset(0, 50), speed);
+    await tester.pumpAndSettle();
+    expect(find.text('thanh'), findsNothing);
+  });
+
+  testWidgets('ad23_panel_closed_twice_does_not_pop_layer_below', (
+    tester,
+  ) async {
+    usePhoneView(tester);
+    final presenter = await enterShell(tester);
+    await openSheet(tester, presenter, 'tờ');
+    final panel = await openPanel(tester, presenter);
+    // Panel mở được trên sheet mà không tính tầng.
+    expect(presenter.sheetDepth, 1);
+
+    panel.close(1);
+    await tester.pump(const Duration(milliseconds: 50));
+    panel.close(2);
+    await tester.pumpAndSettle();
+
+    expect(await panel.result, 1);
+    expect(find.text('tờ'), findsOneWidget);
+    expect(presenter.sheetDepth, 1);
+  });
+
+  for (final tablet in [false, true]) {
+    testWidgets('ux_dr18_ux_dr49_ux_dr01_panel_frame (tablet: $tablet)', (
+      tester,
+    ) async {
+      tablet ? useTabletView(tester) : usePhoneView(tester);
+      final presenter = await enterShell(tester, appearance: Appearance.dark);
+      await openPanel(tester, presenter);
+
+      final frame = find
+          .ancestor(of: find.text('thanh'), matching: find.byType(Container))
+          .first;
+      final decoration =
+          tester.widget<Container>(frame).decoration! as BoxDecoration;
+      expect(
+        decoration.color!.toARGB32(),
+        PakColors.surfaceSheet.darkColor.toARGB32(),
+      );
+      expect(
+        decoration.borderRadius,
+        const BorderRadius.vertical(top: Radius.circular(PakRadius.lg)),
+      );
+      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+      final rect = tester.getRect(frame);
+      expect(rect.width, tablet ? PakSpacing.contentMaxTablet : screen.width);
+      expect(rect.center.dx, moreOrLessEquals(screen.width / 2));
+      expect(rect.bottom, moreOrLessEquals(screen.height));
+      expect(rect.height, 260);
+      final route = ModalRoute.of(tester.element(find.text('thanh')))!;
+      expect(
+        route.barrierColor!.toARGB32(),
+        PakColors.scrim.darkColor.toARGB32(),
+      );
+    });
+  }
 }

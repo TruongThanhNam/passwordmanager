@@ -7,9 +7,9 @@ import '../../core/model/card_draft.dart';
 import '../../core/model/vault_card.dart';
 import '../../core/search/normalize.dart';
 import '../../l10n/app_localizations.dart';
-import '../../services/clipboard_service.dart';
 import '../../services/vault_session.dart';
 import '../shared/content_column.dart';
+import '../shared/copy_action.dart';
 import '../shared/modal_presenter.dart';
 import '../shared/pak_alert_dialog.dart';
 import '../shared/popup_menu.dart';
@@ -18,7 +18,6 @@ import '../shared/theme/pak_colors.dart';
 import '../shared/theme/pak_elevation.dart';
 import '../shared/theme/pak_spacing.dart';
 import '../shared/theme/pak_text_styles.dart';
-import '../shared/toast_host.dart';
 import 'card_form_sheet.dart';
 import 'card_search_bar.dart';
 import 'card_tile.dart';
@@ -80,8 +79,7 @@ enum _CardAction { edit, delete }
 /// "Tiếp tục" mở S9/S10 với dữ liệu nháp, "Bỏ bản nháp" xóa, Back giữ; sau
 /// đó "Sửa" trên chính card của bản nháp mở lại bản nháp.
 ///
-/// Copy (FR-64, FR-65) ghi qua `clipboardServiceProvider`; [Copied] thì hiện
-/// toast `toast.copied` qua `toastProvider`, [CopyFailed] thì im lặng.
+/// Copy (FR-64, FR-65) qua [copyWithToast].
 ///
 /// Giữ trạng thái hiện mật khẩu / mở rộng Ghi chú theo id card, chỉ trong
 /// RAM (không ghi đĩa, không vào `VaultSession`). Trạng thái thuộc "lượt vào
@@ -207,21 +205,6 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
       scroll.jumpTo(0);
     }
     setState(() {});
-  }
-
-  Future<void> _copy(String value) async {
-    final clipboard = ref.read(clipboardServiceProvider);
-    if (clipboard == null) {
-      return;
-    }
-    final toast = ref.read(toastProvider);
-    final message = AppLocalizations.of(context).toastCopied;
-    switch (await clipboard.copy(value)) {
-      case Copied():
-        toast.show(message);
-      case CopyFailed():
-        break;
-    }
   }
 
   /// Chạy [flow] nếu không có luồng modal nào đang dở; bàn phím đóng trước.
@@ -505,10 +488,12 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
                                 noteExpanded: _expandedNotes.contains(id),
                                 onToggleReveal: () => _toggle(_revealed, id),
                                 onToggleNote: () => _toggle(_expandedNotes, id),
-                                onCopyUsername: () =>
-                                    unawaited(_copy(card.username)),
-                                onCopyPassword: () =>
-                                    unawaited(_copy(card.password)),
+                                onCopyUsername: () => unawaited(
+                                  copyWithToast(ref, card.username),
+                                ),
+                                onCopyPassword: () => unawaited(
+                                  copyWithToast(ref, card.password),
+                                ),
                                 onMore: (anchor) => unawaited(
                                   _runFlow(() => _openMenu(anchor, card)),
                                 ),

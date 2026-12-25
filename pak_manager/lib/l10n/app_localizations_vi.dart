@@ -139,6 +139,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get commonOk => 'OK';
 
   @override
+  String get commonDone => 'Xong';
+
+  @override
   String get emptyCards =>
       'Chưa có card nào. Bấm + để lưu thông tin đăng nhập đầu tiên.';
 
@@ -223,6 +226,24 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get draftContinue => 'Tiếp tục';
+
+  @override
+  String get generatorLength => 'Độ dài mật khẩu';
+
+  @override
+  String get generatorUpper => 'Chữ hoa (A–Z)';
+
+  @override
+  String get generatorLower => 'Chữ thường (a–z)';
+
+  @override
+  String get generatorDigits => 'Chữ số (0–9)';
+
+  @override
+  String get generatorSpecial => 'Ký tự đặc biệt';
+
+  @override
+  String get generatorRefresh => 'Tạo mật khẩu khác';
 
   @override
   String get copy => 'Copy';

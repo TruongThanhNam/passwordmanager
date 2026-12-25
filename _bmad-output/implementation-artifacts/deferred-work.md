@@ -118,9 +118,11 @@
 
 ## Deferred from: build of spec-1-6-tao-tai-khoan-va-vao-khung-3-tab (2026-11-10)
 
-- source_spec: `_bmad-output/implementation-artifacts/spec-1-6-tao-tai-khoan-va-vao-khung-3-tab.md`
+- id: DW-1.6-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-1-6-tao-tai-khoan-va-vao-khung-3-tab.md`
   summary: (low) Bấm tab đang chọn chưa cuộn về đầu (UX-DR29); Back hệ thống Android chỉ được `SessionGate` chuyển cho navigator gốc của cây đang hiện, chưa vào navigator riêng của từng `CupertinoTabView`.
   evidence: Thân tab ở 1.6 trống, không có nội dung cuộn hay màn push trong tab. Làm khi tab có nội dung (3.1 danh sách card, Epic 4 generator, `ModalPresenter` Epic 3).
+  status: partly done — 2026-12-25 — story 4.2 (SHA điền khi commit): phần cuộn về đầu đã làm ở `home_shell.dart`, cơ chế dùng chung cho ba tab. Tab Cài đặt chưa có gì để cuộn tới Epic 5; danh sách ở đó phải dùng primary scroll controller thì cơ chế này mới chạy. Test `ux_dr29_reselecting_tab_scrolls_to_top`, `ux_dr29_switching_tabs_keeps_scroll_position`. Còn mở: phần Back vào navigator riêng của từng tab.
 - source_spec: `_bmad-output/implementation-artifacts/spec-1-6-tao-tai-khoan-va-vao-khung-3-tab.md`
   summary: (low) `flutter_riverpod` 3.4.3 kéo theo `riverpod`, `listen`, `state_notifier`, `uuid` (chỉ để sinh id debug/devtools); cần tính vào bước CI so `pubspec` với Stack (mục deferred của 1.1).
   evidence: Thấy trong `pubspec.lock` khi thêm package; không dùng mạng, không plugin native.
@@ -451,3 +453,35 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-4-1-bo-sinh-mat-khau-an-toan-va-bo-tieu-chi-dung-chung.md`
   summary: `GeneratorService` không báo khi tiêu chí đổi, và `SettingsStore` không có trong provider, nên S14 không tự vẽ lại công tắc và độ dài khi S11 vừa đổi tiêu chí dùng chung.
   evidence: Medium (review story 4.1, blind-hunter; đọc code). Chưa có UI nào dùng. Làm ở 4.2 hoặc 4.3: thêm lối nghe vào `GeneratorService`, kèm test đổi ở S11 thì S14 hiện đúng (AC cuối của 4.3).
+  note: 2026-12-25 — S14 đã có từ story 4.2; phần đồng bộ thuộc story 4.3. `_pickLength` trong `generator_screen.dart` so số vừa chọn với `_criteria.length` cục bộ, nên sau khi S11 đổi độ dài dùng chung, S15 có thể coi số cũ là "không đổi" và không áp dụng; 4.3 phải xử lý cả chỗ này.
+
+## Deferred from: build of spec-4-2-man-hinh-tao-mat-khau.md (2026-12-25)
+
+Bốn đường `ClipboardService` mất dấu lần copy (retro Epic 3, A5, action item 27). S14 thêm một nút Copy mật khẩu nên cả bốn áp dụng cho cả S7 lẫn S14.
+
+- id: DW-4.2-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-4-2-man-hinh-tao-mat-khau.md`
+  summary: Native lỗi khi xóa clipboard thì không thử lại, nên mật khẩu nằm lại trên clipboard.
+  evidence: Thấp–trung bình (retro Epic 3, A5; đọc code, chưa tái hiện). `ClipboardService._clear` bỏ bản ghi trước khi gọi `ClipboardPort.clearIfOurs` và nuốt lỗi. iOS còn `expirationDate` chặn lại, Android thì không. Người dùng quyết 2026-12-25: ghi mục, sửa ở PR riêng trước story 4.4.
+
+- id: DW-4.2-2
+  source_spec: `_bmad-output/implementation-artifacts/spec-4-2-man-hinh-tao-mat-khau.md`
+  summary: Hai lần copy chồng nhau cùng lỗi native thì khôi phục nhầm bản ghi, nên lần copy thật sự còn trên clipboard không được xóa.
+  evidence: Thấp, hiếm (retro Epic 3, A5; đọc code, chưa tái hiện). `ClipboardService.copy` đặt lại `previous` khi lỗi; với hai lần chồng nhau, `previous` của lần sau là bản ghi của lần trước cũng đã lỗi. Người dùng quyết 2026-12-25: ghi mục, sửa ở PR riêng trước story 4.4.
+
+- id: DW-4.2-3
+  source_spec: `_bmad-output/implementation-artifacts/spec-4-2-man-hinh-tao-mat-khau.md`
+  summary: Timer nền gọi khóa đúng lúc app quay lại thì lần khóa tiền cảnh bị gộp vào lần khóa nền, nên clipboard không bị xóa ngay khi khóa mà chỉ xóa theo hạn riêng.
+  evidence: Thấp, hiếm (retro Epic 3, A5; đọc code, chưa tái hiện). `SessionController.lock` trả cùng `Future` cho lần gọi chồng, bỏ qua `foreground: true` của lần sau. Spec 1.9 từng loại mục này khi hook clipboard còn rỗng; lý do đó hết đúng từ story 3.3. Người dùng quyết 2026-12-25: ghi mục, sửa ở PR riêng trước story 4.4.
+
+- id: DW-4.2-4
+  source_spec: `_bmad-output/implementation-artifacts/spec-4-2-man-hinh-tao-mat-khau.md`
+  summary: Android tắt process sau khi copy rồi người dùng mở lại app thì process mới không có nonce, nên không xóa được mật khẩu còn trên clipboard.
+  evidence: Thấp–trung bình (retro Epic 3, A5; đọc code, chưa tái hiện). Bản ghi của `ClipboardService` chỉ nằm trong RAM. AD-17 mới chấp nhận rủi ro "không quay lại app", chưa phủ trường hợp này. iOS còn `expirationDate` chặn lại. Người dùng quyết 2026-12-25: ghi mục, sửa ở PR riêng trước story 4.4.
+
+## Deferred from: review of spec-4-2-man-hinh-tao-mat-khau.md (2026-12-25)
+
+- id: DW-4.2-5
+  source_spec: `_bmad-output/implementation-artifacts/spec-4-2-man-hinh-tao-mat-khau.md`
+  summary: Không test nào thấy được số trên bánh xe S15 bị lớp mờ `ShaderMask` che mất, vì test chỉ đọc widget và style chứ không đọc pixel.
+  evidence: Medium (review story 4.2, verification-gap; đặt alpha giữa của gradient bằng 0 thì mọi test vẫn xanh). Repo chưa có golden hay test pixel. Code hiện tại đúng. Làm khi có test pixel; tới lúc đó so S15 với mock bằng mắt ở vòng máy thật (story 7.1).

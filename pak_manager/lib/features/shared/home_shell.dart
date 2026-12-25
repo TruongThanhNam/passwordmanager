@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../cards/cards_screen.dart';
+import '../generator/generator_screen.dart';
 import '../settings/settings_screen.dart';
-import 'content_column.dart';
 import 'icons/tab_icons.dart';
 import 'theme/pak_colors.dart';
 import 'theme/pak_spacing.dart';
@@ -11,6 +13,9 @@ import 'toast_host.dart';
 
 /// Chiều cao tab bar, không tính home indicator (UX-DR29).
 const double pakTabBarHeight = PakSpacing.toolbarHeight;
+
+/// Thời gian cuộn về đầu khi bấm lại tab đang chọn.
+const Duration scrollToTopDuration = Duration(milliseconds: 300);
 
 /// Cây UI sau đăng nhập (AD-23, FR-45): navigator gốc của phiên (nơi
 /// `ModalPresenter` mở mọi sheet/dialog) chứa `CupertinoTabScaffold`
@@ -54,16 +59,67 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-class _TabShell extends StatelessWidget {
+class _TabShell extends StatefulWidget {
   const _TabShell({required this.controller});
 
   final CupertinoTabController controller;
 
   @override
+  State<_TabShell> createState() => _TabShellState();
+}
+
+class _TabShellState extends State<_TabShell> {
+  static const int _tabCount = 3;
+
+  /// Tab đang hiện trước cú bấm: `CupertinoTabScaffold` đổi
+  /// `controller.index` rồi mới gọi `onTap`, nên phải tự nhớ. Chỉ tab bar đổi
+  /// tab trong app này.
+  late int _shown;
+
+  /// Gốc nội dung của từng tab, để tìm vùng cuộn chính của tab đó.
+  final List<GlobalKey> _roots = List.generate(_tabCount, (_) => GlobalKey());
+
+  @override
+  void initState() {
+    super.initState();
+    // Đọc ngay: khởi tạo trễ sẽ chạy trong `_onTap`, khi index đã đổi.
+    _shown = widget.controller.index;
+  }
+
+  /// Bấm lại tab đang chọn thì cuộn về đầu (UX-DR29); chuyển từ tab khác
+  /// sang thì giữ nguyên vị trí cuộn.
+  void _onTap(int index) {
+    final reselected = index == _shown;
+    _shown = index;
+    if (reselected) {
+      _scrollToTop(index);
+    }
+  }
+
+  /// Mỗi route có `PrimaryScrollController` riêng và danh sách của màn trong
+  /// tab dùng nó; tab không có gì để cuộn thì không làm gì.
+  void _scrollToTop(int index) {
+    final root = _roots[index].currentContext;
+    if (root == null) {
+      return;
+    }
+    final scroll = PrimaryScrollController.maybeOf(root);
+    if (scroll != null && scroll.hasClients) {
+      unawaited(
+        scroll.animateTo(
+          0,
+          duration: scrollToTopDuration,
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return CupertinoTabScaffold(
-      controller: controller,
+      controller: widget.controller,
       backgroundColor: PakColors.surfaceBase,
       tabBar: CupertinoTabBar(
         height: pakTabBarHeight,
@@ -74,6 +130,7 @@ class _TabShell extends StatelessWidget {
         border: const Border(
           top: BorderSide(color: PakColors.separator, width: 0),
         ),
+        onTap: _onTap,
         items: [
           BottomNavigationBarItem(
             icon: const PakTabIcon(PakTabGlyph.key),
@@ -90,36 +147,15 @@ class _TabShell extends StatelessWidget {
         ],
       ),
       tabBuilder: (context, index) => CupertinoTabView(
-        builder: (context) => switch (index) {
-          cardsTabIndex => CardsScreen(tabs: controller),
-          1 => _TabPage(title: l10n.generatorTitle),
-          _ => const SettingsScreen(),
-        },
+        builder: (context) => KeyedSubtree(
+          key: _roots[index],
+          child: switch (index) {
+            cardsTabIndex => CardsScreen(tabs: widget.controller),
+            1 => const GeneratorScreen(),
+            _ => const SettingsScreen(),
+          },
+        ),
       ),
-    );
-  }
-}
-
-/// Trang gốc tạm của một tab: chỉ nav-bar (UX-DR29), thân trống. Nội dung
-/// thật thêm ở Epic 4 (generator); tab card là `CardsScreen`, tab Cài đặt là
-/// `SettingsScreen`.
-class _TabPage extends StatelessWidget {
-  const _TabPage({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return CupertinoPageScaffold(
-      backgroundColor: PakColors.surfaceBase,
-      navigationBar: CupertinoNavigationBar(
-        middle: Text(title),
-        backgroundColor: PakColors.surfaceBase,
-        border: null,
-        automaticallyImplyLeading: false,
-        automaticBackgroundVisibility: false,
-      ),
-      child: const ContentColumn(child: SizedBox.shrink()),
     );
   }
 }

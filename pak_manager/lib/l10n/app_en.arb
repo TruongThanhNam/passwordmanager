@@ -172,6 +172,10 @@
   "@commonOk": {
     "description": "common.ok: only button of an alert-dialog that just reports something (card.deleteFailed)."
   },
+  "commonDone": "Done",
+  "@commonDone": {
+    "description": "common.done: only button of the S15 wheel-picker bar; applies the selected length and closes the panel."
+  },
   "emptyCards": "No cards yet. Tap + to save your first login.",
   "@emptyCards": {
     "description": "empty.cards (FR-20): empty-state text centred on S7 when the vault has no card."
@@ -290,9 +294,33 @@
   "@draftContinue": {
     "description": "draft.actions (right, bold): S6 button that reopens the card form with the draft."
   },
+  "generatorLength": "Password Length",
+  "@generatorLength": {
+    "description": "generator.length: S14 row that opens the S15 wheel-picker; also the screen-reader name of S15."
+  },
+  "generatorUpper": "Uppercase Letters (A–Z)",
+  "@generatorUpper": {
+    "description": "generator.toggles: S14 switch for uppercase letters."
+  },
+  "generatorLower": "Lowercase Letters (a–z)",
+  "@generatorLower": {
+    "description": "generator.toggles: S14 switch for lowercase letters."
+  },
+  "generatorDigits": "Digits (0–9)",
+  "@generatorDigits": {
+    "description": "generator.toggles: S14 switch for digits."
+  },
+  "generatorSpecial": "Special Characters",
+  "@generatorSpecial": {
+    "description": "generator.toggles: S14 switch for special characters."
+  },
+  "generatorRefresh": "Generate another password",
+  "@generatorRefresh": {
+    "description": "generator.refresh: screen-reader label of the refresh icon next to the S14 password."
+  },
   "copy": "Copy",
   "@copy": {
-    "description": "copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button)."
+    "description": "copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button), and the primary button on S14."
   },
   "toastCopied": "Copied",
   "@toastCopied": {
