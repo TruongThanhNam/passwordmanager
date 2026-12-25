@@ -391,3 +391,10 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
   summary: Đang có từ khóa mà tạo card mới có tiêu đề không khớp thì sau khi Lưu, card không hiện trong danh sách; người dùng có thể tưởng lưu lỗi và tạo card trùng.
   evidence: Medium (review story 3.4, blind-hunter). Đúng theo đặc tả hiện tại (UX-DR46, EXPERIENCE search-bar - từ khóa chỉ mất khi khóa; lưu xong không toast). Cần quyết định UX - xóa từ khóa khi card vừa lưu không khớp, hoặc giữ nguyên. Nên quyết cùng story 3.5 (sửa tiêu đề cũng làm card rời kết quả lọc).
+
+## Deferred from: code review of spec-3-4-tim-card-theo-tieu-de.md, vòng 2 (2026-12-25)
+
+- id: DW-3.4-2
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
+  summary: (Chưa xác minh; nếu đúng thì medium) `enableSuggestions: false` ở ô tìm kiếm S7 và ô Tiêu đề/Tên đăng nhập của form card khiến engine Android đặt `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`; một số bàn phím có thể tắt ghép Telex/VNI, nên gõ "ngaan hangf" giữ nguyên chữ thô và không khớp card nào.
+  evidence: Review story 3.4 vòng 2 (blind-hunter). Đã xác nhận cờ trong `TextInputPlugin.java` của engine (dòng 294-297); chưa thử bàn phím. Kết luận được bằng cách gõ Telex và VNI với Gboard và Laban Key trên máy Android thật. Nếu hỏng thì cân nhắc bật lại gợi ý ở các ô này, chỉ giữ `enableIMEPersonalizedLearning = false`. Gõ không dấu vẫn tìm được. Làm cùng bộ nghiệm thu trên máy thật (story 7.1).

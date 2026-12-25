@@ -85,6 +85,10 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
   /// Từ khóa tìm kiếm (bản rõ, AD-22): chỉ nằm trong State này.
   final TextEditingController _search = TextEditingController();
 
+  /// Focus của ô tìm kiếm. Bỏ khi mở S9 hoặc rời tab, để bàn phím không tự
+  /// bật lại che danh sách lúc quay về; từ khóa vẫn giữ.
+  final FocusNode _searchFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
@@ -112,14 +116,16 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
     _search
       ..clear()
       ..dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
-  /// Rời tab card: về ẩn/thu gọn hết.
+  /// Rời tab card: về ẩn/thu gọn hết, ô tìm kiếm mất focus.
   void _onTabChanged() {
     if (widget.tabs.index == cardsTabIndex) {
       return;
     }
+    _searchFocus.unfocus();
     if (_revealed.isNotEmpty || _expandedNotes.isNotEmpty) {
       setState(() {
         _revealed.clear();
@@ -179,6 +185,7 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
       return;
     }
     _formOpen = true;
+    _searchFocus.unfocus();
     try {
       await ref
           .read(modalPresenterProvider)
@@ -222,7 +229,11 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
       ),
       child: Column(
         children: [
-          CardSearchBar(controller: _search, onChanged: _onSearchChanged),
+          CardSearchBar(
+            controller: _search,
+            focusNode: _searchFocus,
+            onChanged: _onSearchChanged,
+          ),
           Expanded(
             child: Stack(
               children: [

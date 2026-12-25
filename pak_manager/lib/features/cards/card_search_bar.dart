@@ -29,11 +29,15 @@ class CardSearchBar extends StatelessWidget {
   const CardSearchBar({
     super.key,
     required this.controller,
+    required this.focusNode,
     required this.onChanged,
   });
 
   /// Do màn S7 giữ, để từ khóa sống cùng cây phiên.
   final TextEditingController controller;
+
+  /// Do màn S7 giữ, để bỏ focus khi rời màn.
+  final FocusNode focusNode;
 
   /// Gọi ở mỗi thay đổi, kể cả khi bấm nút x (với chuỗi rỗng).
   final ValueChanged<String> onChanged;
@@ -51,6 +55,7 @@ class CardSearchBar extends StatelessWidget {
     final field = CupertinoTextField(
       key: const ValueKey('cards.search'),
       controller: controller,
+      focusNode: focusNode,
       autocorrect: false,
       enableSuggestions: false,
       enableIMEPersonalizedLearning: false,

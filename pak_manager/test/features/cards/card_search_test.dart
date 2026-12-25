@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
@@ -48,8 +49,9 @@ Future<FakeAccountService> _enter(
   WidgetTester tester, {
   List<VaultCard>? cards,
   Appearance appearance = Appearance.light,
+  void Function(WidgetTester) useView = usePhoneView,
 }) async {
-  usePhoneView(tester);
+  useView(tester);
   final service = FakeAccountService();
   await pumpGateApp(tester, service: service, appearance: appearance);
   await createAndEnterShell(
@@ -143,6 +145,21 @@ void main() {
     });
   }
 
+  testWidgets('ux_dr07_ux_dr27_search_field_aligns_with_cards_on_tablet', (
+    tester,
+  ) async {
+    await _enter(tester, useView: useTabletView);
+    final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+    final band = tester.getRect(find.byType(CardSearchBar));
+    expect(band.left, 0);
+    expect(band.right, screen.width);
+    final field = tester.getRect(_field);
+    final card = tester.getRect(find.byType(CardTile).first);
+    expect(field.left, card.left);
+    expect(field.right, card.right);
+    expect(field.width, lessThan(screen.width - 2 * PakSpacing.margin));
+  });
+
   testWidgets('fr19_filters_on_every_change_and_keeps_order', (tester) async {
     await _enter(tester);
     expect(_shown(tester), [4, 3, 2, 1]);
@@ -185,6 +202,14 @@ void main() {
     // Vẫn gõ tiếp được ngay.
     expect(tester.testTextInput.isVisible, isTrue);
     expect(_clear, findsNothing);
+    expect(_shown(tester), [4, 3, 2, 1]);
+
+    // Trình đọc màn hình đi lối riêng (Semantics.onTap), không qua nút.
+    await _type(tester, 'zalo');
+    expect(_shown(tester), isEmpty);
+    tester.semantics.tap(find.semantics.byLabel('Xóa từ khóa'));
+    await tester.pump();
+    expect(_query(tester), '');
     expect(_shown(tester), [4, 3, 2, 1]);
     handle.dispose();
   });
@@ -234,7 +259,14 @@ void main() {
 
     final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
     final top = screen.height - keyboard;
-    final message = tester.getRect(find.textContaining('Không có card nào'));
+    final text = find.textContaining('Không có card nào');
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: text, matching: find.byType(RichText)),
+    );
+    expect(paragraph.maxLines, cardsEmptyMaxLines);
+    expect(paragraph.overflow, TextOverflow.ellipsis);
+    expect(paragraph.didExceedMaxLines, isTrue);
+    final message = tester.getRect(text);
     expect(
       message.top,
       greaterThanOrEqualTo(tester.getRect(find.byType(CardSearchBar)).bottom),
@@ -263,6 +295,65 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('fr19_ux_dr46_keyboard_stays_closed_after_tab_switch', (
+    tester,
+  ) async {
+    await _enter(tester);
+    // Lần hai: bàn phím đã ẩn (Back trên Android) nhưng ô còn focus.
+    for (final hideFirst in [false, true]) {
+      await tester.showKeyboard(_field);
+      await _type(tester, 'face');
+      expect(tester.testTextInput.isVisible, isTrue);
+      if (hideFirst) {
+        tester.testTextInput.hide();
+      }
+      await tester.tap(_tab('Cài đặt'));
+      await tester.pumpAndSettle();
+      await tester.tap(_tab('Quản lý mật khẩu'));
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isFalse, reason: '$hideFirst');
+      expect(_query(tester), 'face');
+      expect(_shown(tester), [4, 2]);
+    }
+  });
+
+  testWidgets('fr19_ux_dr46_keyboard_stays_closed_after_closing_form', (
+    tester,
+  ) async {
+    await _enter(tester);
+    await _type(tester, 'face');
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.byType(NewCardButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CardFormSheet), findsNothing);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(_query(tester), 'face');
+    expect(_shown(tester), [4, 2]);
+  });
+
+  testWidgets('fr17_fr19_revealed_password_survives_filtering', (tester) async {
+    await _enter(tester);
+    Set<int> revealed() => {
+      for (final tile in tester.widgetList<CardTile>(find.byType(CardTile)))
+        if (tile.revealed) tile.card.createdAt ~/ 1000,
+    };
+    tester
+        .widgetList<CardTile>(find.byType(CardTile))
+        .firstWhere((tile) => tile.card.title == 'Tài khoản Gmail')
+        .onToggleReveal();
+    await tester.pump();
+    expect(revealed(), {3});
+
+    await _type(tester, 'face');
+    expect(_shown(tester), [4, 2]);
+    expect(revealed(), isEmpty);
+    await _type(tester, '');
+    expect(_shown(tester), [4, 3, 2, 1]);
+    expect(revealed(), {3});
   });
 
   testWidgets('ad22_search_field_keeps_query_out_of_keyboard_learning', (

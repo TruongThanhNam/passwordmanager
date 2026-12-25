@@ -50,3 +50,26 @@ Vòng 1 (2026-12-25), diff worktree so với `93c7851`, lớp blind-hunter.
 | 11 | Doc comment ngắt dòng lệch | low | Đúng ở `cards_screen.dart`, `normalize.dart` | patch |
 | 12 | Tên `_EmptyCards`, `navBottom` không còn đúng | low | Đổi thành `_EmptyState`, `bandBottom` | patch |
 | 13 | Spec thiếu kết quả kiểm | low | Đã ghi ở Implementation Notes | patch |
+
+### Review Findings
+
+Vòng 2 (2026-12-25), diff `93c7851..a12c726`. B = blind-hunter, E = edge-case-hunter, V = verification-gap, A = acceptance-auditor.
+
+- [x] [Review][Patch] Bàn phím tự bật lại khi quay về S7 — đang focus ô tìm kiếm mà bấm FAB rồi đóng form, hoặc đổi tab rồi quay lại, thì focus được khôi phục và bàn phím che danh sách. Đã xác nhận bằng widget test tạm (`testTextInput.isVisible` là `true` ở cả hai đường). Quyết định của người dùng (2026-12-25): bỏ focus ô tìm kiếm khi mở form hoặc rời tab, giữ từ khóa và kết quả lọc (B+E, medium) [pak_manager/lib/features/cards/cards_screen.dart:119]
+- [x] [Review][Patch] Hành vi giữ trạng thái hiện mật khẩu qua lần lọc không có test: đổi `_onSearchChanged` thành `setState(_revealed.clear)` thì không test nào đỏ. Thêm test hiện mật khẩu một card, lọc ra, xóa từ khóa, kiểm chỉ card đó còn hiện (V, medium) [pak_manager/test/features/cards/card_search_test.dart]
+- [x] [Review][Patch] Hành động trợ năng của nút x không được gọi trong test: `Semantics.onTap` là lối duy nhất cho VoiceOver/TalkBack, nhưng đổi thành `() {}` vẫn xanh. Kích hoạt nút qua semantics rồi kiểm từ khóa rỗng, danh sách đủ (V, medium) [pak_manager/test/features/cards/card_search_test.dart:163]
+- [x] [Review][Patch] Test từ khóa dài không bắt được việc bỏ `maxLines`/`overflow` của `empty.search` (bản sửa #2 vòng 1): khung chữ đã bị vùng nội dung giới hạn sẵn. Kiểm `RenderParagraph.maxLines` và `didExceedMaxLines` (V, low) [pak_manager/test/features/cards/card_search_test.dart:222]
+- [x] [Review][Patch] Cột tối đa 672 của search-bar trên tablet không có test: thay `ContentColumn` bằng `SafeArea` vẫn xanh. Thêm test `useTabletView` so mép ô với mép card, dải nền rộng hết màn (V, low) [pak_manager/lib/features/cards/card_search_bar.dart:108]
+- [x] [Review][Defer] `enableSuggestions: false` trên Android đặt `TYPE_TEXT_VARIATION_VISIBLE_PASSWORD`, một số bàn phím có thể tắt ghép Telex/VNI ở ô tìm kiếm và ô Tiêu đề (B, maybe-false, nếu đúng thì medium) [pak_manager/lib/features/cards/card_search_bar.dart:55] — deferred: cần thử Gboard và Laban Key trên máy Android thật (`DW-3.4-2`)
+
+**Rejected (vòng 2):**
+- B2, A1 Chữ có dấu ngoài tiếng Việt chuẩn hóa khác nhau giữa NFC và NFD (`ñ`) — low: có thật (đã chạy thử), nhưng cần tiêu đề ngoại ngữ dán ở dạng NFD; FR-19 chỉ nói dấu tiếng Việt; sửa phải thêm luật.
+- B3 Ghi chú "không đụng chữ có dấu của ngôn ngữ khác" chưa chính xác — cách sửa là sửa spec.
+- B5 Không có kết quả thì kéo không đóng được bàn phím — low, như vòng 1 #8; đã chạy thử, phím Tìm đóng được bàn phím.
+- B6 Lọc lại ở mỗi lần build — low: đo bản AOT trên máy tính, 10 000 tiêu đề mất khoảng 10 ms; vault nhập tay nhỏ hơn nhiều; sửa phải thêm cache.
+- B7, A2 `status: done` trong spec lệch `review` trong sprint-status; B8 bằng chứng test cục bộ khó đối chiếu — cách sửa là sửa spec; trạng thái được đồng bộ khi kết thúc review.
+- B9 `empty.search` bị cắt mất phần cuối câu khi từ khóa rất dài — low: chỉ gặp khi dán chuỗi dài; sửa phải cắt từ khóa theo grapheme.
+- B10 `empty.search` không phải live region — low: UX không yêu cầu; thêm vào thì trình đọc màn hình đọc lại ở mỗi lần gõ.
+- B11 Vùng chạm nút x cao 36, dưới `touch-icon` 44 — low: DESIGN quy định ô cao 36 và nút nằm trong ô; nới ra phải đổi cấu trúc dải.
+- E1 Cỡ chữ hệ thống lớn làm chữ bị cắt trong ô 36 — false: `pak_app.dart:165` kẹp cỡ chữ, trần 1,3 theo epics; dòng cao nhất 22 × 1,3 = 28,6.
+- E2 Dấu cách không ngắt (U+00A0) trong tiêu đề không khớp dấu cách thường — low: có thật (đã chạy thử), nhưng chỉ gặp khi dán từ nguồn có ký tự này; sửa phải thêm luật chuẩn hóa.
