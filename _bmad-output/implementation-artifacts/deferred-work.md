@@ -406,3 +406,12 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-5-sua-va-xoa-card.md`
   summary: Lỗi `fsyncDirectory` sau khi `rename` đã xong bị báo thành `CardWriteFailure` như thể file `cards` cũ còn nguyên. RAM giữ danh sách cũ còn đĩa đã mang danh sách mới, nên sau khi lưu lỗi rồi bấm Hủy, bản sửa (hoặc card mới) đã bỏ vẫn hiện ra ở lần mở khóa sau; xóa báo lỗi thì card biến mất ở lần mở khóa sau.
   evidence: Medium, hiếm (review story 3.5, blind-hunter và edge-case-hunter; đọc code, chưa tái hiện). Có từ story 3.1. `AtomicWriteError.io` trong `atomic_file_writer.dart` ghi rõ trường hợp này, `_VaultCardStore.write` trong `account_service.dart` gộp mọi `AtomicWriteFailure`, và doc của `CardWriteFailure` nói file cũ còn nguyên. Lần ghi `cards` thành công kế tiếp trong phiên tự sửa file. Hướng sửa - cho kết quả ghi phân biệt "đã rename", rồi ghi lại danh sách trong RAM hoặc coi là đã commit; đụng AD-7/AD-13.
+
+## Deferred from: code review of spec-3-5-sua-va-xoa-card.md, vòng 2 (2026-12-25)
+
+- Bổ sung cho `DW-3.5-1`: sau khi lưu lỗi, trả nội dung form về như cũ rồi bấm Hủy, vuốt hoặc Back thì sheet đóng ngay mà không ghi lại (`_syncPolicy` trong `card_form_sheet.dart` không xét `_failed`, còn `_save` thì có). Khi sửa `DW-3.5-1` cần xử lý cả đường này, và sửa câu "card còn nguyên" ở `card.deleteFailed` trong EXPERIENCE.md và tiêu chí S13 của story 3.5 trong epics.md nếu hành vi đổi.
+
+- id: DW-3.5-2
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-5-sua-va-xoa-card.md`
+  summary: `epic-3-context.md` (mục UX, Tìm kiếm) chưa ghi luật mới của UX-DR46 - card vừa lưu (S9, S10) không khớp từ khóa thì xóa từ khóa. Story 3.6 sửa cùng luồng lưu và đọc file này, nên có thể bỏ sót luật.
+  evidence: Low (review story 3.5 vòng 2, acceptance-auditor). `epics.md` và EXPERIENCE.md đã có luật. Cập nhật file ngữ cảnh trước khi bắt đầu story 3.6.

@@ -67,6 +67,28 @@ Future<void> _type(WidgetTester tester, String text) async {
   await tester.pump();
 }
 
+/// Tạo card mới [title] qua FAB rồi Lưu.
+Future<void> _createCard(WidgetTester tester, String title) async {
+  await tester.tap(find.byType(NewCardButton));
+  await tester.pumpAndSettle();
+  for (final (field, value) in [
+    ('title', title),
+    ('username', 'moi@example.com'),
+    ('password', 'Fake-Pass-New'),
+  ]) {
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(ValueKey('card.field.$field')),
+        matching: find.byType(EditableText),
+      ),
+      value,
+    );
+  }
+  await tester.pump();
+  await tester.tap(find.byKey(const ValueKey('card.form.save')));
+  await tester.pumpAndSettle();
+}
+
 /// Số thứ tự các card đang hiện, từ trên xuống.
 List<int> _shown(WidgetTester tester) => [
   for (final tile in tester.widgetList<CardTile>(find.byType(CardTile)))
@@ -427,24 +449,7 @@ void main() {
     testWidgets('fr19_fr21_ux_dr46_$name', (tester) async {
       await _enter(tester);
       await _type(tester, 'face');
-      await tester.tap(find.byType(NewCardButton));
-      await tester.pumpAndSettle();
-      for (final (field, value) in [
-        ('title', title),
-        ('username', 'moi@example.com'),
-        ('password', 'Fake-Pass-New'),
-      ]) {
-        await tester.enterText(
-          find.descendant(
-            of: find.byKey(ValueKey('card.field.$field')),
-            matching: find.byType(EditableText),
-          ),
-          value,
-        );
-      }
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('card.form.save')));
-      await tester.pumpAndSettle();
+      await _createCard(tester, title);
 
       expect(find.byType(CardFormSheet), findsNothing);
       expect(_query(tester), kept ? 'face' : isEmpty);
@@ -457,4 +462,32 @@ void main() {
       }
     });
   }
+
+  testWidgets('fr19_fr21_ux_dr46_cleared_query_shows_new_card_at_top', (
+    tester,
+  ) async {
+    await _enter(
+      tester,
+      cards: [for (var n = 1; n <= 20; n++) _card(n, 'Thẻ $n')],
+    );
+    await _type(tester, 'the');
+    await tester.drag(
+      find.byKey(const ValueKey('cards.list')),
+      const Offset(0, -900),
+    );
+    await tester.pumpAndSettle();
+    expect(_shown(tester), isNot(contains(20)), reason: 'tiền đề');
+
+    await _createCard(tester, 'Hộp thư');
+
+    expect(_query(tester), isEmpty);
+    final first = find.byType(CardTile).first;
+    expect(tester.widget<CardTile>(first).card.title, 'Hộp thư');
+    expect(
+      tester.getRect(first).top,
+      moreOrLessEquals(
+        tester.getRect(find.byType(CardSearchBar)).bottom + cardsListTop,
+      ),
+    );
+  });
 }

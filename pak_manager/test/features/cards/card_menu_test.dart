@@ -329,14 +329,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isTrue);
     // Cuối danh sách: bàn phím đóng thì danh sách giãn ra và card dịch xuống.
-    final position = tester
-        .state<ScrollableState>(
-          find.descendant(
-            of: find.byKey(const ValueKey('cards.list')),
-            matching: find.byType(Scrollable),
-          ),
-        )
-        .position;
+    final position = _listPosition(tester);
     position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
     final before = tester.getRect(_more(_card(1)));
@@ -351,15 +344,41 @@ void main() {
     expect(button.top, greaterThan(before.top), reason: 'tiền đề');
     final menu = tester.getRect(_menu);
     expect(menu.right, moreOrLessEquals(button.right));
-    expect(
-      (menu.top - button.bottom).abs() < 0.01 ||
-          (menu.bottom - button.top).abs() < 0.01,
-      isTrue,
-      reason: 'menu $menu, nút $button',
-    );
+    expect(menu.top, moreOrLessEquals(button.bottom));
 
     await _back(tester);
     expect(tester.testTextInput.isVisible, isFalse);
+  });
+
+  testWidgets('ux_dr15_menu_stays_below_button_while_keyboard_closes', (
+    tester,
+  ) async {
+    await _enter(tester, cards: [for (var i = 1; i <= 8; i++) _card(i)]);
+    await tester.showKeyboard(_search);
+    const keyboard = 300.0;
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: keyboard * tester.view.devicePixelRatio,
+    );
+    await tester.pumpAndSettle();
+    // Nút nằm sát trên bàn phím: chỗ còn lại phía trên bàn phím không đủ menu.
+    final card = _card(6);
+    final keyboardTop = _screen(tester).height - keyboard;
+    final before = tester.getRect(_more(card));
+    expect(
+      keyboardTop - before.bottom,
+      inInclusiveRange(0, 2 * PakSpacing.rowHeight),
+      reason: 'tiền đề',
+    );
+
+    await _tapTopOfMore(tester, card);
+    expect(tester.getRect(_menu).top, moreOrLessEquals(before.bottom));
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(_menu).top,
+      moreOrLessEquals(tester.getRect(_more(card)).bottom),
+    );
   });
 
   testWidgets('fr23_nfr13_more_and_items_are_operable_by_screen_reader', (
@@ -530,10 +549,9 @@ void main() {
           .title;
       expect(title, startsWith('Xóa card "Tiêu đề rất dài Tiêu đề'));
       expect(title, endsWith('…"?'));
-      final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
       expect(
         tester.getRect(find.text(title)).height,
-        lessThan(screen.height / 3),
+        lessThan(_screen(tester).height / 3),
       );
       expect(_dialogButton('Xóa').hitTestable(), findsOneWidget);
     });
@@ -583,6 +601,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(CardTile), findsNWidgets(3));
       expect(find.byIcon(CupertinoIcons.eye_slash), findsNothing);
+    });
+
+    testWidgets('fr17_fr25_delete_forgets_expanded_note', (tester) async {
+      final note = List.filled(12, 'dòng ghi chú').join('\n');
+      final card = _card(3, note: note);
+      final (_, session) = await _enter(
+        tester,
+        cards: [_cards[0], _cards[1], card],
+      );
+      bool expanded() => tester.widget<CardTile>(_tile(card)).noteExpanded;
+      tester.widget<CardTile>(_tile(card)).onToggleNote();
+      await tester.pump();
+      expect(expanded(), isTrue, reason: 'tiền đề');
+
+      await _choose(tester, card, 'Xóa');
+      await tester.tap(_dialogButton('Xóa'));
+      await tester.pumpAndSettle();
+      expect(_tile(card), findsNothing);
+
+      // Card cùng id quay lại thì Ghi chú ở trạng thái thu gọn.
+      unawaited(
+        session.upsertCard(
+          id: card.id,
+          title: card.title,
+          username: card.username,
+          password: card.password,
+          note: card.note,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(expanded(), isFalse);
+    });
+
+    testWidgets('fr25_ux_dr50_back_closes_delete_failed_alert', (tester) async {
+      final (store, _) = await _enter(tester);
+      store.result = const CardWriteFailure();
+      await _choose(tester, _cards[2], 'Xóa');
+      await tester.tap(_dialogButton('Xóa'));
+      await tester.pumpAndSettle();
+      expect(find.text(_deleteFailed), findsOneWidget);
+
+      await _back(tester);
+      expect(find.byType(PakAlertDialog), findsNothing);
+      expect(_shown(tester), [3, 2, 1]);
+      // Luồng ⋯ đã kết thúc: menu mở lại được.
+      await _openMenu(tester, _cards[2]);
     });
 
     testWidgets('fr25_ux_dr08_cancel_and_back_write_nothing', (tester) async {

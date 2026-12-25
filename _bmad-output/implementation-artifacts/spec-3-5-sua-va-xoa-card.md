@@ -116,3 +116,32 @@ Vòng 1 (2026-12-25), diff worktree so với `ef1cf0e` (không gồm spec). B = 
 - `flutter analyze --fatal-infos --fatal-warnings` -- expected: 0 issue
 - `dart run tool/check_imports.dart` -- expected: exit 0
 - `NIX_SKIP_SODIUM_BUILD_HOOKS=1 flutter test` -- expected: chỉ lỗi ở các file cần libsodium thật (đã có từ 3.4), chờ CI
+
+### Review Findings
+
+Vòng 2 (2026-12-25), diff `ef1cf0e..49f7d6f` (không gồm spec). 4 lớp: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor; 21 phát hiện. Không có vi phạm AC.
+
+- [x] [Review][Patch] (medium, verification-gap) Chưa có test cho việc danh sách về đầu khi từ khóa bị xóa sau lúc lưu card mới: thay `_onSearchChanged('')` bằng `setState(() {})` thì mọi test vẫn xanh, còn card mới nằm ngoài màn hình (triệu chứng của `DW-3.4-1`) [pak_manager/lib/features/cards/cards_screen.dart:265]
+- [x] [Review][Patch] (low, acceptance-auditor) Test xóa card không kiểm việc dọn trạng thái mở rộng Ghi chú: card trong test có `note` rỗng, bỏ `_expandedNotes.retainAll(ids)` vẫn xanh [pak_manager/test/features/cards/card_menu_test.dart:550]
+- [x] [Review][Patch] (low, acceptance-auditor) "Back = OK" ở alert `card.deleteFailed` (EXPERIENCE.md) chưa có test [pak_manager/test/features/cards/card_menu_test.dart:606]
+- [x] [Review][Patch] (low, blind-hunter) Test menu bám nút khi bàn phím đóng chấp nhận cả phía trên lẫn phía dưới nút, nên không bắt được cú nhảy mà comment `viewPadding` nói là tránh [pak_manager/test/features/cards/card_menu_test.dart:353]
+- [x] [Review][Patch] (low, blind-hunter) UX-DR15 chỉ ghi "mở ngay dưới nút/hàng", thiếu trường hợp mở phía trên mà EXPERIENCE.md và test `ux_dr15_menu_opens_above_button…` đã có [_bmad-output/planning-artifacts/epics.md:239]
+- [x] [Review][Patch] (low, blind-hunter) Test chép lại `_listPosition` và `_screen` đã có trong cùng file [pak_manager/test/features/cards/card_menu_test.dart:332]
+- [x] [Review][Defer] (medium, blind-hunter) Sau khi lưu lỗi, trả nội dung về như cũ rồi bấm Hủy thì form đóng ngay, không ghi lại; tài liệu cũng nói "card còn nguyên" cả khi lỗi xảy ra sau `rename` [pak_manager/lib/features/cards/card_form_sheet.dart:104] — deferred: cùng nguyên nhân với `DW-3.5-1`, có từ story 3.1
+- [x] [Review][Defer] (low, acceptance-auditor) Luật xóa từ khóa khi card vừa lưu không khớp chưa có trong ngữ cảnh epic 3 [_bmad-output/implementation-artifacts/epic-3-context.md] — deferred: file ngữ cảnh cho agent, cập nhật trước story 3.6 (`DW-3.5-2`)
+
+Rejected:
+
+- low (blind-hunter, edge-case-hunter) Card cũ vừa sửa có thể nằm ngoài màn hình sau khi xóa từ khóa: đã xét ở B1/V5; cuộn tới card trong danh sách lazy cần thêm cơ chế.
+- low (edge-case-hunter) Kích hoạt một mục S8 hai lần trước khung hình kế tiếp thì pop nhầm route: route đang đóng bỏ qua sự kiện từ khung hình kế tiếp (`IgnorePointer`), nên cần hai lần kích hoạt trong một khung hình qua trình đọc màn hình hoặc bàn phím; sửa phải thêm guard.
+- low (edge-case-hunter) Như trên với nút S13: cùng lý do.
+- low (blind-hunter) S13 không phân biệt hai card trùng tên: đã xét ở B12; chữ đúng theo đặc tả.
+- low (blind-hunter) Mọi nút ⋯ cùng nhãn trợ năng: đã xét ở B5; nhãn đã duyệt trong spec.
+- low (blind-hunter) Không có phản hồi trong lúc ghi xóa: đã xét ở B7; một lần ghi file nhỏ.
+- low (blind-hunter) Thiếu test khóa khi S10 có thay đổi kèm S12, và khi đang ghi sửa: khóa thay cả cây UI; việc gỡ sheet và alert đã có test với S10, S13, còn khóa lúc đang ghi `upsertCard` đã có test ở service.
+- false (blind-hunter) Popup-menu tràn màn hình: S8 cao khoảng 90, S19 bốn hàng khoảng 180, cỡ chữ bị chặn ở 1.3; không màn hình điện thoại nào thiếu chỗ.
+- false (blind-hunter) S13 tràn khi cỡ chữ lớn: `PakApp` chặn cỡ chữ ở 1.3, 60 ký tự rộng nhất chiếm khoảng 6 dòng, dưới 200 pt.
+- false (blind-hunter) `deleteCard` mất lý do vượt trần: trần ghi bằng trần đọc lúc mở khóa, danh sách bớt một card luôn nhỏ hơn danh sách đã đọc hoặc đã ghi được.
+- low (acceptance-auditor) Trạng thái spec `done` lệch với sprint-status `review`: việc sổ sách, đồng bộ ở bước cuối của review.
+
+Đã sửa cả 6 mục patch (2026-12-25), chỉ đụng test và `epics.md`: thêm 4 test (`fr19_fr21_ux_dr46_cleared_query_shows_new_card_at_top`, `ux_dr15_menu_stays_below_button_while_keyboard_closes`, `fr17_fr25_delete_forgets_expanded_note`, `fr25_ux_dr50_back_closes_delete_failed_alert`). Ba mutant (bỏ `jumpTo(0)`, bỏ `_expandedNotes.retainAll`, tính bàn phím vào chỗ trống của menu) đều bị test mới bắt. Kiểm cục bộ (Windows): analyze 0 issue; `flutter test` 1080 pass, 18 skip, 9 lỗi ở các file cần libsodium thật như trước. Chưa xác nhận CI.
