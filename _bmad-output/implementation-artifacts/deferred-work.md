@@ -391,7 +391,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
   summary: Đang có từ khóa mà tạo card mới có tiêu đề không khớp thì sau khi Lưu, card không hiện trong danh sách; người dùng có thể tưởng lưu lỗi và tạo card trùng.
   evidence: Medium (review story 3.4, blind-hunter). Đúng theo đặc tả hiện tại (UX-DR46, EXPERIENCE search-bar - từ khóa chỉ mất khi khóa; lưu xong không toast). Cần quyết định UX - xóa từ khóa khi card vừa lưu không khớp, hoặc giữ nguyên. Nên quyết cùng story 3.5 (sửa tiêu đề cũng làm card rời kết quả lọc).
-  status: đã sửa ở story 3.5, chờ SHA commit để chuyển `done` — người dùng quyết 2026-12-25: card vừa lưu (S9, S10) không khớp thì xóa từ khóa, khớp thì giữ; UX-DR46 và EXPERIENCE đã sửa. Test `fr19_fr21_ux_dr46_non_matching_new_card_clears_query`, `fr24_ux_dr46_non_matching_edit_clears_query`.
+  status: done — 2026-12-25 — SHA 7ddc02a (story 3.5): người dùng quyết 2026-12-25: card vừa lưu (S9, S10) không khớp thì xóa từ khóa, khớp thì giữ; UX-DR46 và EXPERIENCE đã sửa. Test `fr19_fr21_ux_dr46_non_matching_new_card_clears_query`, `fr24_ux_dr46_non_matching_edit_clears_query`.
 
 ## Deferred from: code review of spec-3-4-tim-card-theo-tieu-de.md, vòng 2 (2026-12-25)
 
