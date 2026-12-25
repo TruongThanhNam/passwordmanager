@@ -107,6 +107,7 @@ flowchart TD
 - **Prevents:** vault hỏng khi tắt đột ngột; tài khoản tạo dở; card trùng khi crash giữa Lưu và xóa bản nháp; ghi muộn tạo lại thư mục đã xóa.
 - **Rule:**
   - Mọi lần ghi file (vault, guard, settings, export) đi qua `core/io/AtomicFileWriter`: ghi `<tên>.tmp` **cùng thư mục** với file đích → fsync file → rename đè → `FileSyncPort.fsyncDirectory`. Writer **không bao giờ tạo thư mục cha**; thư mục không tồn tại thì trả lỗi. Khởi động: xóa mọi `*.tmp` còn sót.
+  - Rename là điểm commit của `cards`. fsync thư mục lỗi sau rename thì vẫn là đã lưu/đã xóa (RAM theo file mới), và fsync lại đúng một lần; không báo lỗi, vì file cũ không còn. Chỉ lỗi trước rename mới là "không lưu được", khi đó file cũ còn nguyên (`DW-3.5-1`).
   - Mỗi thao tác nghiệp vụ commit đúng **một** file dữ liệu. Bước dọn dẹp đi sau phải idempotent.
   - Tạo tài khoản: dọn sạch `vault/` → tạo thư mục → ghi `cards` và `recent` rỗng → ghi `header` **cuối cùng**. Header là điểm commit.
   - Lưu card: **upsert theo `draft.cardId`** vào `cards`, sau đó xóa `draft`. Bản nháp còn chờ ghi thì ghi trước `cards`; lần ghi đó thành công thì app chết giữa hai bước để lại bản nháp giống hệt card. Ghi nháp lỗi không chặn việc lưu (story 3.6).

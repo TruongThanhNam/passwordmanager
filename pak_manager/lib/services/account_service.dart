@@ -664,11 +664,26 @@ final class _VaultCardStore implements CardStorePort {
       }
       return switch (await _writer.write(_paths.cardsFile, bytes)) {
         AtomicWriteSuccess() => const CardWriteSuccess(),
+        AtomicWriteFailure(error: AtomicWriteError.notDurable) =>
+          await _commitRenamed(),
         AtomicWriteFailure() => const CardWriteFailure(),
       };
     } on Object {
       return const CardWriteFailure();
     }
+  }
+
+  /// `cards` mới đã nằm ở file đích nhưng fsync `vault/` lỗi: là đã commit
+  /// (AD-7), để RAM không lệch với đĩa (`DW-3.5-1`). fsync lại một lần cho
+  /// lần đổi tên bền; vẫn lỗi thì chỉ mất điện ngay lúc này mới có thể đưa
+  /// file về bản cũ, vẫn nguyên vẹn.
+  Future<CardWriteResult> _commitRenamed() async {
+    try {
+      await _fileSync.fsyncDirectory(_paths.vaultDir);
+    } on Object {
+      // Lần ghi hay xóa kế tiếp trong `vault/` fsync lại thư mục.
+    }
+    return const CardWriteSuccess();
   }
 
   @override

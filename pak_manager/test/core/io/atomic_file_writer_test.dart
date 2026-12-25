@@ -149,21 +149,24 @@ void main() {
     expect(steps, AtomicWriteStep.values);
   });
 
-  test('nfr11_fsync_directory_failure_after_rename_returns_io', () async {
-    File(target).writeAsBytesSync([1]);
-    final sync = RecordingFileSync(
-      failAlways: true,
-      error: const FileSystemException('fsync thư mục lỗi (giả)'),
-    );
+  test(
+    'nfr11_fsync_directory_failure_after_rename_returns_not_durable',
+    () async {
+      File(target).writeAsBytesSync([1]);
+      final sync = RecordingFileSync(
+        failAlways: true,
+        error: const FileSystemException('fsync thư mục lỗi (giả)'),
+      );
 
-    final result = await AtomicFileWriter(sync).write(target, [3, 3]);
+      final result = await AtomicFileWriter(sync).write(target, [3, 3]);
 
-    expect(result, isA<AtomicWriteFailure>());
-    expect((result as AtomicWriteFailure).error, AtomicWriteError.io);
-    expect(File(target).readAsBytesSync(), [3, 3]);
-    expect(File(tmpOf(target)).existsSync(), isFalse);
-    expect(sync.calls, hasLength(1));
-  });
+      expect(result, isA<AtomicWriteFailure>());
+      expect((result as AtomicWriteFailure).error, AtomicWriteError.notDurable);
+      expect(File(target).readAsBytesSync(), [3, 3]);
+      expect(File(tmpOf(target)).existsSync(), isFalse);
+      expect(sync.calls, hasLength(1));
+    },
+  );
 
   test('nfr11_crash_at_fsync_directory_step_keeps_new_bytes', () async {
     final writer = AtomicFileWriter(

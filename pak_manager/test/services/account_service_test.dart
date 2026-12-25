@@ -830,6 +830,91 @@ void main() {
       session.lock();
     });
 
+    // Rename đã xong thì `cards` mới là sự thật trên đĩa (`DW-3.5-1`).
+    for (final (name, failures) in [('once', 1), ('twice', 2)]) {
+      /// Tài khoản có một card, rồi fsync thư mục lỗi [failures] lần kế.
+      Future<(AccountService, VaultSession, String, RecordingFileSync)>
+      failingAfterRename() async {
+        var left = 0;
+        final sync = RecordingFileSync(
+          onCall: (_) {
+            if (left > 0) {
+              left--;
+              throw const FileSystemException('fsync giả lỗi');
+            }
+          },
+        );
+        final s = service(writer: AtomicFileWriter(sync), fileSync: sync);
+        final session = (await s.create(_password) as CreateSuccess).session;
+        final id = session.newCardId()!;
+        await saveCard(session, id: id);
+        sync.calls.clear();
+        left = failures;
+        return (s, session, id, sync);
+      }
+
+      List<String> titles(VaultSession session) => [
+        for (final c
+            in (session.readCards() as SessionOk<List<VaultCard>>).value)
+          c.title,
+      ];
+
+      test('ad07_save_is_committed_when_fsync_fails_$name', () async {
+        final (s, session, id, sync) = await failingAfterRename();
+
+        final result = await saveCard(session, id: id, title: 'Đã sửa');
+
+        expect((result as SessionOk).value, isA<CardSaved>());
+        expect(titles(session), ['Đã sửa']);
+        // Lần trong writer và đúng một lần thử lại.
+        expect(sync.calls, [paths.vaultDir, paths.vaultDir]);
+        session.lock();
+        final again = (await s.unlock(_password) as UnlockSuccess).session;
+        expect(titles(again), ['Đã sửa']);
+        again.lock();
+      });
+
+      test('fr25_ad07_delete_is_committed_when_fsync_fails_$name', () async {
+        final (s, session, id, _) = await failingAfterRename();
+
+        final result = await session.deleteCard(id);
+
+        expect((result as SessionOk).value, isA<CardDeleted>());
+        expect(titles(session), isEmpty);
+        session.lock();
+        final again = (await s.unlock(_password) as UnlockSuccess).session;
+        expect(titles(again), isEmpty);
+        again.lock();
+      });
+
+      // `DW-3.6-1`: gõ tiếp sau khi lưu là sửa card đã có, không phải tạo
+      // mới, nên bản nháp không bị bỏ lúc mở khóa.
+      test(
+        'fr26_ad07_edit_after_fsync_failed_save_keeps_draft_$name',
+        () async {
+          final (s, session, _, _) = await failingAfterRename();
+          final id = session.newCardId()!;
+          final result = await saveCard(session, id: id, title: 'Mới');
+          expect((result as SessionOk).value, isA<CardSaved>());
+          session.updateDraft(
+            mode: CardDraftMode.edit,
+            cardId: id,
+            title: 'Mới, gõ tiếp',
+            username: 'u',
+            password: 'Fake-Draft',
+            note: '',
+          );
+          await session.flushDraft();
+          session.lock();
+
+          final again = (await s.unlock(_password) as UnlockSuccess).session;
+          final draft = (again.readDraft() as SessionOk<CardDraft?>).value;
+          expect(draft?.title, 'Mới, gõ tiếp');
+          again.lock();
+        },
+      );
+    }
+
     test('ad07_cards_exactly_at_cap_write_then_unlock', () async {
       const now = 1762300800000;
       // Trần tiêm = đúng kích thước file `cards` có một card.
