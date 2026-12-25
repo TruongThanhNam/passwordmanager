@@ -270,7 +270,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     l10n.appName,
                     textAlign: TextAlign.center,
                     style: PakTextStyles.largeTitle.copyWith(
-                      color: PakColors.inkPrimary,
+                      color: CupertinoDynamicColor.resolve(
+                        PakColors.inkPrimary,
+                        context,
+                      ),
                     ),
                   ),
                   const SizedBox(height: loginTitleToField),

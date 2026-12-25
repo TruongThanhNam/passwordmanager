@@ -13,6 +13,7 @@ import 'package:pak_manager/features/shared/theme/pak_colors.dart';
 import 'package:pak_manager/services/account_service.dart';
 
 import '../../support/account_fakes.dart';
+import '../../support/text_colors.dart';
 
 const _wrong = 'Sai mật khẩu.';
 const _corrupt =
@@ -87,6 +88,31 @@ void main() {
       expect(texts, ['PAK Manager', _attempts(10), 'Đăng nhập', _erase]);
     },
   );
+
+  testWidgets('nfr13_ux_dr31_s3_text_uses_dark_ink_in_dark_mode', (
+    tester,
+  ) async {
+    await pumpGateApp(
+      tester,
+      bootstrap: const BootstrapHasAccount(),
+      service: FakeAccountService(bootstrapResult: const BootstrapHasAccount()),
+      appearance: Appearance.dark,
+    );
+    await tester.pump();
+    await _type(tester, 'mậtkhẩu dài hơn mười lăm');
+
+    expect(
+      renderedTextColor(tester, 'PAK Manager'),
+      PakColors.inkPrimary.darkColor.toARGB32(),
+    );
+    for (final message in [_nonAscii, _attempts(10)]) {
+      expect(
+        renderedTextColor(tester, message),
+        PakColors.inkSecondary.darkColor.toARGB32(),
+        reason: message,
+      );
+    }
+  });
 
   testWidgets('ux_dr31_s3_spacing_48_field_24_button', (tester) async {
     await _pumpS3(tester);

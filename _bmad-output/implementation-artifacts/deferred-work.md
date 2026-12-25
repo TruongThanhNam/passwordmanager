@@ -284,6 +284,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-2-4-xoa-tao-tai-khoan-moi-khi-quen-mat-khau-chinh.md`
   summary: màn có từ trước dùng thẳng `PakColors.inkPrimary/inkSecondary` (`CupertinoDynamicColor`) làm màu `TextStyle` mà không `CupertinoDynamicColor.resolve`, nên ở chế độ tối chữ vẫn là màu sáng: `login_screen.dart:269`, `wiping_screen.dart:71`, `create_account_screen.dart:211`, `inline_message.dart:37`, `secret_field.dart:135`.
   evidence: Medium, có thật. Test thử: `Text` với `TextStyle(color: PakColors.inkPrimary)` dưới `CupertinoApp` có `brightness: Brightness.dark` nhận `0xff000000`. Hướng sửa: resolve màu tại chỗ dùng (hoặc một helper trong `features/shared/theme/`) và thêm test độ sáng tối cho từng màn. Bản mới trong `erase_dialog.dart` được sửa ngay ở story 2.4.
+  status: done — 2026-12-25 — SHA 39da654 (retro Epic 2 item 16): `login_screen.dart`, `wiping_screen.dart`, `create_account_screen.dart`, `inline_message.dart` đã resolve, có test `nfr13_…_dark_mode`. `secret_field.dart` không phải lỗi: `CupertinoTextField` tự resolve màu chữ, placeholder, con trỏ, nền và viền; test `nfr13_ux_dr19_login_field_uses_dark_tokens_in_dark_mode` pass cả với code cũ, giữ để chống lỗi quay lại.
 
 ## Deferred from: code review of spec-2-5-du-lieu-bi-hong-khong-bao-gio-dan-toi-xoa.md (2026-11-22)
 
@@ -330,6 +331,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: inline-message `card.saveFailed` trong `card_form_sheet.dart` là bản chép tay của `InlineMessage` (cùng khoảng cách, tự resolve màu) thay vì dùng widget dùng chung, vì `InlineMessage` còn lỗi màu tối của `DW-2.4-3`.
   evidence: Low, có thật (review story 3.1, blind-hunter). Quy ước epic: component dùng chung chỉ có một bản trong `features/shared/`; hai bản sẽ lệch. Khi sửa `DW-2.4-3` (retro Epic 2 item 16), đổi chỗ này sang `InlineMessage` (giữ `Semantics(liveRegion: true)`).
+  status: done — 2026-12-25 — SHA 39da654: `card_form_sheet.dart` dùng `InlineMessage` (tham số `inset`), giữ `Semantics(liveRegion: true)`; test `nfr13_ux_dr21_save_failed_uses_shared_message_in_dark_ink`.
 - id: DW-3.1-5
   source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tao-card-moi-va-xem-danh-sach-card.md`
   summary: Form sheet tablet của `ModalPresenter` (`_FormSheetRoute`) căn giữa toàn màn và không đệm `viewInsets`, còn `CardFormSheet` cộng cả chiều cao bàn phím vào đệm dưới của danh sách; khi bàn phím mở, phần dưới form (ô Ghi chú, `card.saveFailed`) có thể nằm sau bàn phím.
@@ -370,6 +372,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
   summary: Action item `epic-2-retro-item-15` trong `sprint-status.yaml` vẫn ghi `open` dù `DW-2.3-1`/`DW-2.3-2` đã đóng ở story 3.1 (SHA 2c5bdee).
   evidence: Low, có từ trước story 3.3 (review story 3.3, blind-hunter); `epic-3-context.md` đã ghi là đã xử lý. Chủ item (architect) xác nhận rồi đổi status kèm SHA.
+  status: done — 2026-12-25 — SHA 2c5bdee (sửa ở story 3.1); người dùng yêu cầu đổi item 15 sang `done` trong `sprint-status.yaml`.
 
 ## Deferred from: code review of spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md, vòng 2 (2026-12-16)
 

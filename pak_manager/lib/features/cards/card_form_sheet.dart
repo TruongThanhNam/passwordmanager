@@ -244,25 +244,12 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                     onChanged: (_) => _changed(),
                   ),
                   if (_failed)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        PakSpacing.cellInset,
-                        inlineMessageGap,
-                        PakSpacing.cellInset,
-                        0,
-                      ),
-                      // Live region: VoiceOver/TalkBack đọc ngay khi hiện.
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          l10n.cardSaveFailed,
-                          style: PakTextStyles.footnote.copyWith(
-                            color: CupertinoDynamicColor.resolve(
-                              PakColors.inkSecondary,
-                              context,
-                            ),
-                          ),
-                        ),
+                    // Live region: VoiceOver/TalkBack đọc ngay khi hiện.
+                    Semantics(
+                      liveRegion: true,
+                      child: InlineMessage(
+                        l10n.cardSaveFailed,
+                        inset: PakSpacing.cellInset,
                       ),
                     ),
                 ],

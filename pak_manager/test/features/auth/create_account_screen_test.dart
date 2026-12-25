@@ -1,14 +1,17 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/core/policy/password_policy.dart';
 import 'package:pak_manager/core/policy/strength_estimator.dart';
 import 'package:pak_manager/features/auth/create_account_screen.dart';
 import 'package:pak_manager/features/shared/pak_buttons.dart';
 import 'package:pak_manager/features/shared/secret_field.dart';
+import 'package:pak_manager/features/shared/theme/pak_colors.dart';
 import 'package:pak_manager/services/account_service.dart';
 
 import '../../core/policy/policy_test_support.dart';
 import '../../support/account_fakes.dart';
+import '../../support/text_colors.dart';
 
 final _main = find.byKey(const ValueKey('create.field.main'));
 final _confirm = find.byKey(const ValueKey('create.field.confirm'));
@@ -24,9 +27,15 @@ Future<FakeAccountService> _openS2(
   WidgetTester tester, {
   FakeAccountService? service,
   PasswordPolicy? policy,
+  Appearance appearance = Appearance.light,
 }) async {
   final fake = service ?? FakeAccountService();
-  await pumpGateApp(tester, service: fake, policy: policy);
+  await pumpGateApp(
+    tester,
+    service: fake,
+    policy: policy,
+    appearance: appearance,
+  );
   await openCreateScreen(tester);
   return fake;
 }
@@ -77,6 +86,26 @@ void main() {
       expect(_button(tester).onPressed, isNull);
       // Ô trống: không dòng độ mạnh, không thông báo.
       expect(find.textContaining('Độ mạnh'), findsNothing);
+    });
+
+    testWidgets('nfr13_ux_dr32_s2_text_uses_dark_ink_in_dark_mode', (
+      tester,
+    ) async {
+      await _openS2(tester, appearance: Appearance.dark);
+      await _type(tester, _main, 'xq7 fake pw 12'); // 14 ký tự
+
+      expect(
+        renderedTextColor(
+          tester,
+          'Không có cách khôi phục mật khẩu chính. Nếu quên, bạn sẽ mất '
+          'toàn bộ dữ liệu.',
+        ),
+        PakColors.inkPrimary.darkColor.toARGB32(),
+      );
+      expect(
+        renderedTextColor(tester, 'Cần ít nhất 15 ký tự (hiện có 14).'),
+        PakColors.inkSecondary.darkColor.toARGB32(),
+      );
     });
 
     testWidgets('ux_dr32_s2_vertical_rhythm', (tester) async {

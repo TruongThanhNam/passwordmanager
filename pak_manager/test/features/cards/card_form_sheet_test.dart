@@ -11,6 +11,7 @@ import 'package:pak_manager/features/auth/login_screen.dart';
 import 'package:pak_manager/features/cards/card_form_sheet.dart';
 import 'package:pak_manager/features/cards/card_tile.dart';
 import 'package:pak_manager/features/cards/cards_screen.dart';
+import 'package:pak_manager/features/shared/inline_message.dart';
 import 'package:pak_manager/features/shared/modal_presenter.dart';
 import 'package:pak_manager/features/shared/pak_alert_dialog.dart';
 import 'package:pak_manager/features/shared/pak_buttons.dart';
@@ -22,6 +23,7 @@ import 'package:pak_manager/services/account_service.dart';
 import 'package:pak_manager/services/vault_session.dart';
 
 import '../../support/account_fakes.dart';
+import '../../support/text_colors.dart';
 
 const _saveFailed = 'Không lưu được card. Hãy thử lại.';
 
@@ -321,6 +323,27 @@ void main() {
       expect(find.byType(CardTile), findsOneWidget);
     });
   }
+
+  testWidgets('nfr13_ux_dr21_save_failed_uses_shared_message_in_dark_ink', (
+    tester,
+  ) async {
+    final store = await _openForm(tester, appearance: Appearance.dark);
+    store.result = const CardWriteFailure();
+    await _fillRequired(tester);
+    await tester.tap(find.byKey(const ValueKey('card.form.save')));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(InlineMessage, _saveFailed), findsOneWidget);
+    expect(
+      renderedTextColor(tester, _saveFailed),
+      PakColors.inkSecondary.darkColor.toARGB32(),
+    );
+    // Danh sách của form đã đệm lề ngoài: dòng chỉ thụt thêm cellInset.
+    expect(
+      tester.getRect(find.text(_saveFailed)).left,
+      moreOrLessEquals(PakSpacing.margin + PakSpacing.cellInset),
+    );
+  });
 
   testWidgets('ux_dr08_ux_dr50_saving_blocks_back_swipe_and_buttons', (
     tester,

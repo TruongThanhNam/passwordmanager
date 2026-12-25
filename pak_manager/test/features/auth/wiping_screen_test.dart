@@ -9,6 +9,7 @@ import 'package:pak_manager/features/shared/theme/pak_colors.dart';
 import 'package:pak_manager/services/account_service.dart';
 
 import '../../support/account_fakes.dart';
+import '../../support/text_colors.dart';
 
 const _wipingVi = 'Đang xóa dữ liệu…';
 
@@ -17,6 +18,7 @@ const _wipingVi = 'Đang xóa dữ liệu…';
 Future<FakeAccountService> _pumpS5(
   WidgetTester tester, {
   AppLanguage language = AppLanguage.vi,
+  Appearance appearance = Appearance.light,
 }) async {
   final service = FakeAccountService(bootstrapResult: const BootstrapWiping());
   await pumpGateApp(
@@ -24,6 +26,7 @@ Future<FakeAccountService> _pumpS5(
     bootstrap: const BootstrapWiping(),
     service: service,
     language: language,
+    appearance: appearance,
   );
   await tester.pump();
   return service;
@@ -58,6 +61,17 @@ void main() {
       find.byType(CupertinoPageScaffold),
     );
     expect(scaffold.backgroundColor, PakColors.surfaceBase);
+  });
+
+  testWidgets('nfr13_ux_dr32_s5_text_uses_dark_ink_in_dark_mode', (
+    tester,
+  ) async {
+    await _pumpS5(tester, appearance: Appearance.dark);
+
+    expect(
+      renderedTextColor(tester, _wipingVi),
+      PakColors.inkPrimary.darkColor.toARGB32(),
+    );
   });
 
   testWidgets('ux_dr32_s5_indicator_and_line_centered_with_gap_14', (

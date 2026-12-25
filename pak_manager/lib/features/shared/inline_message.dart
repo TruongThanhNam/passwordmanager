@@ -15,26 +15,30 @@ const double inlineMessageInset = PakSpacing.margin + PakSpacing.cellInset;
 
 /// `inline-message` (UX-DR21) và `strength-meter` (UX-DR20): một dòng chữ
 /// footnote `ink-secondary`, không icon, không màu trạng thái (UX-DR2).
-/// Thụt [inlineMessageInset]; khoảng trên [top] do nơi dùng chọn
+/// Thụt [inset]: mặc định [inlineMessageInset]; nơi dùng đã đệm sẵn lề ngoài
+/// thì truyền [PakSpacing.cellInset]. Khoảng trên [top] do nơi dùng chọn
 /// ([inlineMessageGap] cho dòng đầu, [inlineMessageLineGap] cho dòng sau).
 class InlineMessage extends StatelessWidget {
-  const InlineMessage(this.text, {super.key, this.top = inlineMessageGap});
+  const InlineMessage(
+    this.text, {
+    super.key,
+    this.top = inlineMessageGap,
+    this.inset = inlineMessageInset,
+  });
 
   final String text;
   final double top;
+  final double inset;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        inlineMessageInset,
-        top,
-        inlineMessageInset,
-        0,
-      ),
+      padding: EdgeInsets.fromLTRB(inset, top, inset, 0),
       child: Text(
         text,
-        style: PakTextStyles.footnote.copyWith(color: PakColors.inkSecondary),
+        style: PakTextStyles.footnote.copyWith(
+          color: CupertinoDynamicColor.resolve(PakColors.inkSecondary, context),
+        ),
       ),
     );
   }
