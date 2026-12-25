@@ -37,7 +37,8 @@ sealed class CardWriteResult {
   const CardWriteResult();
 }
 
-/// File `cards` mới đã commit (AD-7).
+/// File `cards` mới đã commit (AD-7): đã đổi tên đè lên file cũ, kể cả khi
+/// fsync thư mục sau đó lỗi (`DW-3.5-1`).
 final class CardWriteSuccess extends CardWriteResult {
   const CardWriteSuccess();
 

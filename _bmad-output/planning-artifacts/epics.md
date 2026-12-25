@@ -155,7 +155,7 @@ TC-6: Không có lần mất dữ liệu nào do lỗi của app (hỏng file, i
 - CI chạy `tool/check_imports.dart` (script Dart, không dependency) và fail khi vi phạm luật import của AD-1/AD-2.
 - Quy ước: file `snake_case.dart`, class `PascalCase`, provider `xxxProvider`; thư mục feature `auth` (S1–S6), `cards` (S7–S13), `generator` (S14–S17), `settings` (S18–S20), `transfer` (S21–S27), `shared`.
 - Phạm vi trạng thái: **app** (settings, guard); **phiên** (dữ liệu giải mã, từ khóa tìm kiếm, mật khẩu generator đang hiện, form card — hủy khi khóa); **lượt vào tab** (mật khẩu card đang hiện, Note đang mở rộng — reset khi đổi tab); **route** (trạng thái riêng sheet/dialog).
-- Lỗi: core và services trả kiểu kết quả sealed (vd `UnlockResult`: `success`, `wrongPassword`, `lockedOut`, `corrupt`), không ném exception qua ranh giới lớp; UI ánh xạ kết quả sang key microcopy.
+- Lỗi: core và services trả kiểu kết quả sealed (vd `UnlockResult`: `success`, `wrongPassword`, `lockedOut`, `corrupt`, `retry`, `unavailable`, `wipeRequired`, `busy`), không ném exception qua ranh giới lớp; UI ánh xạ kết quả sang key microcopy.
 
 **Crypto, khóa và vault**
 
@@ -272,7 +272,7 @@ UX-DR40: Đổi Ngôn ngữ / Giao diện có hiệu lực ngay, không cần kh
 **Hành vi trạng thái và tương tác**
 
 UX-DR41: Ký tự không ASCII ở ô mật khẩu chính/export (S2, S3, S20, S21, S22, S25): không chặn phím, không tự xóa ký tự (giữ cho bộ gõ Telex/VNI); ngay khi ô chứa ký tự không ASCII thì hiện `pw.nonAscii` và vô hiệu nút chính; xóa ký tự đó thì thông báo ẩn.
-UX-DR42: Trạng thái S3: idle (dòng `login.attempts` luôn hiện); đang kiểm tra (spinner trên nút, ô và nút khóa); sai lần 1–4 (`login.wrong`, ô giữ nguyên nội dung); đang chờ 5–9 (ô + nút vô hiệu, `login.lockout` đếm ngược từng giây, "Xóa & Tạo tài khoản mới" vẫn bấm được, hết giờ về idle); lần thứ 10 (không dialog, S5 → S1); dữ liệu hỏng (`login.corrupt`, không giảm số lần).
+UX-DR42: Trạng thái S3: idle (dòng `login.attempts` luôn hiện); đang kiểm tra (spinner trên nút, ô và nút khóa); sai lần 1–4 (`login.wrong`, ô giữ nguyên nội dung); đang chờ 5–9 (ô + nút vô hiệu, `login.lockout` đếm ngược từng giây, "Xóa & Tạo tài khoản mới" vẫn bấm được, hết giờ về idle); lần thứ 10 (không dialog, S5 → S1); dữ liệu hỏng (`login.corrupt`, không giảm số lần); chưa kiểm tra được (`login.retry`, số lần không giảm khi lần thử được hoàn, bấm lại ngay); không ghi được lần thử (`create.unavailable`, số lần không giảm).
 UX-DR43: Khóa (Tự khóa / hết phiên / Khóa Vault) gỡ toàn bộ sheet và dialog, về S3, không thông báo lý do; khóa khi đang ghi (S20, S22, S26) hoàn tất/hoàn tác với activity-indicator rồi mới về S3; khóa khi chưa ghi (S21, S24, S25) hủy thao tác.
 UX-DR44: Bản nháp: tự lưu im lặng, không chỉ báo; sau đăng nhập nếu có bản nháp thì hiện S6 "Tiếp tục bản nháp?" trước danh sách (nền: khung S7 chưa hiện danh sách); "Tiếp tục" mở S9 hoặc S10 đúng loại với dữ liệu nháp (không khôi phục sheet tạo mật khẩu); "Bỏ bản nháp" hủy. Mở form khác khi đã có bản nháp thì bản nháp cũ bị thay ở thay đổi đầu tiên trong form đó.
 UX-DR45: Form card: "Lưu" vô hiệu khi thiếu Tiêu đề/Tên đăng nhập/Mật khẩu (placeholder `card.required` ở 3 ô bắt buộc); vuốt xuống/"Hủy" khi chưa thay đổi → đóng ngay; khi có thay đổi → không đóng, hiện S12 "Bỏ thay đổi?" ("Bỏ thay đổi" hủy bản nháp). Lưu → đóng sheet, không toast. Ô Mật khẩu và Ghi chú dán được nhưng tắt Copy/Cut/kéo thả ra ngoài.

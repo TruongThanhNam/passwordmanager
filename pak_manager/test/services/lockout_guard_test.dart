@@ -14,6 +14,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 import '../core/vault_fixture.dart';
 import '../support/port_fakes.dart';
+import '../support/sandbox.dart';
 
 /// Chuỗi giả (chỉ dữ liệu test).
 const _wrongX = 'fixture-only wrong horse 42!';
@@ -42,7 +43,7 @@ void main() {
     clock = FakeClock(const Duration(hours: 10).inMilliseconds);
     writes = 0;
   });
-  tearDown(() => sandbox.deleteSync(recursive: true));
+  tearDown(() => deleteSandbox(sandbox));
 
   File guardFile() => File(paths.guardFile);
 

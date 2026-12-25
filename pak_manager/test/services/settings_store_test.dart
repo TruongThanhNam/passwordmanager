@@ -8,6 +8,7 @@ import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/services/settings_store.dart';
 
 import '../support/port_fakes.dart';
+import '../support/sandbox.dart';
 
 /// Writer giả: ghi lại nội dung từng lần ghi; có thể giữ lần ghi chưa xong
 /// ([hold]) hoặc trả lỗi ([fail]).
@@ -60,7 +61,7 @@ void main() {
     fileSync = RecordingFileSync();
   });
 
-  tearDown(() => sandbox.deleteSync(recursive: true));
+  tearDown(() => deleteSandbox(sandbox));
 
   Future<SettingsStore> load([String? at]) => SettingsStore.load(
     at,

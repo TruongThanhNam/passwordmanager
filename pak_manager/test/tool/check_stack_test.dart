@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/ci/check_stack.dart';
 import '../../tool/ci/ci_yaml.dart';
+import '../support/sandbox.dart';
 
 const _spine = '''
 # Spine
@@ -422,7 +423,7 @@ void main() {
         ..writeAsStringSync(_allowlist);
     });
 
-    tearDown(() => dir.deleteSync(recursive: true));
+    tearDown(() => deleteSandbox(dir));
 
     test('ad12_run_clean_returns_0', () {
       final out = StringBuffer();

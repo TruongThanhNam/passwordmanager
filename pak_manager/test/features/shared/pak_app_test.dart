@@ -16,6 +16,7 @@ import 'package:pak_manager/l10n/app_localizations.dart';
 import 'package:pak_manager/services/settings_store.dart';
 
 import '../../support/port_fakes.dart';
+import '../../support/sandbox.dart';
 
 BuildContext _inside(WidgetTester tester) =>
     tester.element(find.byType(ContentColumn));
@@ -342,7 +343,7 @@ void main() {
 
   testWidgets('fr47_hidden_app_flushes_pending_settings', (tester) async {
     final sandbox = Directory.systemTemp.createTempSync('pak_app_');
-    addTearDown(() => sandbox.deleteSync(recursive: true));
+    addTearDown(() => deleteSandbox(sandbox));
     final writes = <Settings>[];
     final store = await tester.runAsync(
       () => SettingsStore.load(

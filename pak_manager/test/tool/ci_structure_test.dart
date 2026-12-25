@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/ci/ci_structure.dart';
+import '../support/sandbox.dart';
 
 final _ci = File('../.github/workflows/ci.yml')
     .readAsStringSync()
@@ -991,7 +992,7 @@ void main() {
 
   test('ad19_run_violation_returns_1', () {
     final dir = Directory.systemTemp.createTempSync('ci_structure_');
-    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(() => deleteSandbox(dir));
     final file = File('${dir.path}/ci.yml')
       ..writeAsStringSync(
         _removeStep('android', 'dart run tool/ci/check_stack.dart'),

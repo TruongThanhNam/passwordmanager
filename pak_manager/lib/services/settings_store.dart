@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../core/format/settings_codec.dart';
 import '../core/io/atomic_file_writer.dart';
+import '../core/io/file_io.dart';
 import '../core/model/settings.dart';
 
 /// Tạo timer gom ghi; test thay bằng timer giả.
@@ -60,7 +60,7 @@ final class SettingsStore extends ChangeNotifier {
   }) async {
     var settings = Settings.defaults;
     if (path != null) {
-      final bytes = await _readCapped(path);
+      final bytes = await readCapped(path, maxFileBytes);
       if (bytes != null) {
         settings = SettingsCodec.decode(bytes);
       }
@@ -177,25 +177,5 @@ final class SettingsStore extends ChangeNotifier {
     if (result is AtomicWriteSuccess && revision == _revision) {
       _dirty = false;
     }
-  }
-}
-
-/// Bytes của file, hoặc `null` khi không có file, không phải file thường,
-/// lớn hơn [SettingsStore.maxFileBytes] hay đọc lỗi.
-Future<List<int>?> _readCapped(String path) async {
-  try {
-    if (await FileSystemEntity.type(path) != FileSystemEntityType.file) {
-      return null;
-    }
-    final raf = await File(path).open();
-    try {
-      // Đọc dư một byte để phát hiện file vượt ngưỡng.
-      final bytes = await raf.read(SettingsStore.maxFileBytes + 1);
-      return bytes.length > SettingsStore.maxFileBytes ? null : bytes;
-    } finally {
-      await raf.close();
-    }
-  } on Object {
-    return null;
   }
 }

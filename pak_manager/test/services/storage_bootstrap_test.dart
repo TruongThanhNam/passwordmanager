@@ -6,6 +6,8 @@ import 'package:pak_manager/core/ports/app_directory_port.dart';
 import 'package:pak_manager/core/ports/backup_port.dart';
 import 'package:pak_manager/services/storage_bootstrap.dart';
 
+import '../support/sandbox.dart';
+
 class _FakeDirectory implements AppDirectoryPort {
   _FakeDirectory(this.log, {this.path, this.error});
 
@@ -66,11 +68,7 @@ void main() {
     log = [];
   });
 
-  tearDown(() {
-    if (sandbox.existsSync()) {
-      sandbox.deleteSync(recursive: true);
-    }
-  });
+  tearDown(() => deleteSandbox(sandbox));
 
   Future<int> loggingSweep(String dir) {
     log.add('sweepTmp');

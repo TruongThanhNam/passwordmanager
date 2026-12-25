@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../ports/file_sync_port.dart';
+import 'file_io.dart';
 
 /// Các bước của một lần ghi nguyên tử, theo thứ tự.
 enum AtomicWriteStep {
@@ -25,9 +26,12 @@ enum AtomicWriteError {
   /// Thư mục cha của file đích không tồn tại; không tạo gì.
   parentMissing,
 
-  /// Lỗi I/O ở một bước bất kỳ. Nếu lỗi xảy ra sau [AtomicWriteStep.rename]
-  /// thì file đích đã mang bytes mới nhưng độ bền chưa chắc chắn.
+  /// Lỗi I/O trước khi [AtomicWriteStep.rename] xong: file đích cũ còn nguyên.
   io,
+
+  /// `rename` đã xong nhưng fsync thư mục lỗi: file đích đã mang bytes mới,
+  /// chỉ độ bền qua mất điện là chưa chắc chắn.
+  notDurable,
 }
 
 /// Kết quả của [AtomicFileWriter.write].
@@ -98,20 +102,11 @@ final class AtomicFileWriter {
       await _fileSync.fsyncDirectory(parent.path);
       return const AtomicWriteSuccess();
     } on Object {
-      if (!renamed) {
-        await _deleteQuietly(tmp);
+      if (renamed) {
+        return const AtomicWriteFailure(AtomicWriteError.notDurable);
       }
+      await deleteQuietly(tmp.path);
       return const AtomicWriteFailure(AtomicWriteError.io);
     }
-  }
-}
-
-Future<void> _deleteQuietly(File file) async {
-  try {
-    if (await file.exists()) {
-      await file.delete();
-    }
-  } on Object {
-    // File tạm sót lại sẽ được dọn khi khởi động.
   }
 }

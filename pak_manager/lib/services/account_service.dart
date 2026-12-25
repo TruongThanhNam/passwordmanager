@@ -12,179 +12,20 @@ import '../core/format/header_codec.dart';
 import '../core/format/vault_file_codec.dart';
 import '../core/guard/guard_state.dart' show maxAttempts;
 import '../core/io/atomic_file_writer.dart';
+import '../core/io/file_io.dart';
 import '../core/io/pak_paths.dart';
 import '../core/model/card_draft.dart';
 import '../core/model/recent_entry.dart';
 import '../core/model/vault_card.dart';
 import '../core/ports/file_sync_port.dart';
+import 'account_results.dart';
 import 'lockout_guard.dart';
 import 'vault_session.dart';
 import 'wipe_coordinator.dart';
 
+export 'account_results.dart';
 // UI chỉ cần kết quả của [AccountService.wipe], không cần coordinator.
 export 'wipe_coordinator.dart' show WipeDone, WipeFailed, WipeResult;
-
-/// Kết quả [AccountService.bootstrap].
-sealed class BootstrapResult {
-  const BootstrapResult();
-}
-
-/// Chưa có tài khoản đã commit (không có `vault/header`): hiện S1.
-final class BootstrapNoAccount extends BootstrapResult {
-  const BootstrapNoAccount();
-
-  @override
-  String toString() => 'BootstrapNoAccount()';
-}
-
-/// Có `vault/header`: hiện S3.
-final class BootstrapHasAccount extends BootstrapResult {
-  const BootstrapHasAccount();
-
-  @override
-  String toString() => 'BootstrapHasAccount()';
-}
-
-/// Đang xóa dở (`wiping` còn trên đĩa hoặc `failCount` đã tới giới hạn, AD-26):
-/// chưa xóa gì; `SessionGate` hiện S5 và gọi [AccountService.wipe] để xóa
-/// nốt, rồi về S1.
-final class BootstrapWiping extends BootstrapResult {
-  const BootstrapWiping();
-
-  @override
-  String toString() => 'BootstrapWiping()';
-}
-
-/// Lưu trữ, Sodium hoặc blocklist không dùng được (fail closed): không đọc/ghi
-/// vault, không cho tạo tài khoản.
-final class BootstrapUnavailable extends BootstrapResult {
-  const BootstrapUnavailable();
-
-  @override
-  String toString() => 'BootstrapUnavailable()';
-}
-
-/// Kết quả [AccountService.create].
-sealed class CreateResult {
-  const CreateResult();
-}
-
-/// Tài khoản đã commit (`header` đã ghi); [session] là phiên mới, người gọi
-/// sở hữu và phải `dispose`.
-final class CreateSuccess extends CreateResult {
-  const CreateSuccess(this.session);
-
-  final VaultSession session;
-
-  @override
-  String toString() => 'CreateSuccess($session)';
-}
-
-/// Không tạo được tài khoản; không để lại `header`. Không kèm lý do (UI chỉ
-/// hiện `create.failed`).
-final class CreateFailure extends CreateResult {
-  const CreateFailure();
-
-  @override
-  String toString() => 'CreateFailure()';
-}
-
-/// Kết quả [AccountService.unlock] (AD-5). UI ánh xạ sang microcopy.
-sealed class UnlockResult {
-  const UnlockResult();
-}
-
-/// Đúng mật khẩu, dữ liệu giải mã được; [session] là phiên mới, người gọi
-/// sở hữu và phải `dispose`.
-final class UnlockSuccess extends UnlockResult {
-  const UnlockSuccess(this.session);
-
-  final VaultSession session;
-
-  @override
-  String toString() => 'UnlockSuccess($session)';
-}
-
-/// `kcv` lệch: sai mật khẩu (`login.wrong`).
-final class UnlockWrongPassword extends UnlockResult {
-  const UnlockWrongPassword();
-
-  @override
-  String toString() => 'UnlockWrongPassword()';
-}
-
-/// Header hỏng/không đọc được/quá lớn, vault mới hơn app hỗ trợ (AD-25), hoặc
-/// mật khẩu đúng nhưng dữ liệu không giải mã được hay quá lớn
-/// (`login.corrupt`). Không file nào bị xóa, không bao giờ dẫn tới xóa.
-final class UnlockCorrupt extends UnlockResult {
-  const UnlockCorrupt();
-
-  @override
-  String toString() => 'UnlockCorrupt()';
-}
-
-/// Lỗi của app chứ không phải của mật khẩu hay dữ liệu (`login.retry`).
-/// Người dùng bấm "Đăng nhập" lại ngay. Hai nhánh:
-///
-/// - KDF không chạy được (thiếu bộ nhớ Argon2, isolate lỗi, ném; FR-7,
-///   TC-6): lần thử đã ghi trước KDF được hoàn lại
-///   (`LockoutGuard.revertAttempt`), thường là số lần thử còn lại không đổi;
-///   nếu ghi hoàn lượt lỗi thì lần thử vẫn tính (fail closed). Nhánh này
-///   không bao giờ dẫn tới xóa.
-/// - Mật khẩu đúng ở lần thứ 10 mà ghi `failCount` 0 xuống `guard` lỗi cả
-///   hai lần (ghi lại một lần, `DW-2.3-2`): không mở phiên. RAM đã về 0 nên
-///   lần nhập kế ghi `failCount` 1 đè số 10 trên đĩa trước KDF. Lần ghi đó
-///   cũng lỗi thì vẫn là [UnlockRetry] (không phải [UnlockUnavailable] với
-///   lời khuyên khởi động lại app), cho tới khi một lần ghi trước KDF thành
-///   công. Nhánh này **có thể** dẫn tới xóa: tắt app khi đĩa còn số 10 thì
-///   lần mở sau thấy 10 và xóa vault (`DW-3.1-1`, rủi ro đã chấp nhận).
-final class UnlockRetry extends UnlockResult {
-  const UnlockRetry();
-
-  @override
-  String toString() => 'UnlockRetry()';
-}
-
-/// Không được thử lúc này (AD-8): đang trong thời gian chờ 30 phút sau lần
-/// sai thứ 5–9 (đếm ngược lấy từ [AccountService.lockoutRemaining]), hoặc
-/// đã hết lượt (`failCount` = 10). Không ghi lần thử, không chạy KDF (có thể
-/// ghi mốc chờ vừa neo lại, AD-8).
-final class UnlockLockedOut extends UnlockResult {
-  const UnlockLockedOut();
-
-  @override
-  String toString() => 'UnlockLockedOut()';
-}
-
-/// Không ghi được lần thử xuống `guard` trước KDF (AD-8): lần thử bị hủy,
-/// không chạy KDF, số lần thử còn lại không đổi (`create.unavailable`).
-/// Ngoại lệ: khi đĩa có thể còn `failCount` 10 của lần nhập đúng trước đó
-/// thì là [UnlockRetry] (`DW-2.3-2`).
-final class UnlockUnavailable extends UnlockResult {
-  const UnlockUnavailable();
-
-  @override
-  String toString() => 'UnlockUnavailable()';
-}
-
-/// Sai ở lần thứ 10 (`kcv` lệch, `failCount` đã ghi 10 trước KDF): phải xóa
-/// toàn bộ dữ liệu (FR-4). `unlock` chưa xóa gì; UI chuyển sang S5, nơi gọi
-/// [AccountService.wipe]. Mật khẩu đúng ở lần thứ 10 vẫn đăng nhập thường.
-final class UnlockWipeRequired extends UnlockResult {
-  const UnlockWipeRequired();
-
-  @override
-  String toString() => 'UnlockWipeRequired()';
-}
-
-/// Một lần [AccountService.unlock] khác đang chạy: lần gọi này không làm gì
-/// (không ghi `guard`, không chạy KDF).
-final class UnlockBusy extends UnlockResult {
-  const UnlockBusy();
-
-  @override
-  String toString() => 'UnlockBusy()';
-}
 
 /// Lối vào duy nhất cho vòng đời tài khoản (AD-6): [bootstrap], [create],
 /// [unlock]. `verify()` thêm ở story đổi mật khẩu/export.
@@ -373,7 +214,7 @@ class AccountService {
         // Lỗi sau rename (fsync thư mục) để lại `header` mới mà độ bền chưa
         // chắc: xóa để kết quả khớp với [CreateFailure], rồi fsync `vault/`
         // để lần xóa cũng bền (best-effort).
-        await _deleteQuietly(_paths.headerFile);
+        await deleteQuietly(_paths.headerFile);
         try {
           await _fileSync.fsyncDirectory(_paths.vaultDir);
         } on Object {
@@ -456,7 +297,7 @@ class AccountService {
     try {
       // Đọc tối đa `HeaderCodec.length + 1` byte: header dài hơn là hỏng,
       // không đọc cả file vào RAM.
-      final headerBytes = await _readCapped(
+      final headerBytes = await readCapped(
         _paths.headerFile,
         HeaderCodec.length,
       );
@@ -527,8 +368,8 @@ class AccountService {
         return const UnlockCorrupt();
       }
       final files = VaultFileCodec(_sodium, _random);
-      final cardsBytes = await _readCapped(_paths.cardsFile, _dataFileCap);
-      final recentBytes = await _readCapped(_paths.recentFile, _dataFileCap);
+      final cardsBytes = await readCapped(_paths.cardsFile, _dataFileCap);
+      final recentBytes = await readCapped(_paths.recentFile, _dataFileCap);
       if (cardsBytes == null || recentBytes == null) {
         return const UnlockCorrupt();
       }
@@ -538,7 +379,7 @@ class AccountService {
           recent is! VaultFileOk<List<RecentEntry>>) {
         return const UnlockCorrupt();
       }
-      final draftBytes = await _readCapped(_paths.draftFile, _dataFileCap);
+      final draftBytes = await readCapped(_paths.draftFile, _dataFileCap);
       final draft = switch (draftBytes) {
         null => null,
         final bytes => switch (files.decodeDraft(bytes, dek)) {
@@ -664,11 +505,26 @@ final class _VaultCardStore implements CardStorePort {
       }
       return switch (await _writer.write(_paths.cardsFile, bytes)) {
         AtomicWriteSuccess() => const CardWriteSuccess(),
+        AtomicWriteFailure(error: AtomicWriteError.notDurable) =>
+          await _commitRenamed(),
         AtomicWriteFailure() => const CardWriteFailure(),
       };
     } on Object {
       return const CardWriteFailure();
     }
+  }
+
+  /// `cards` mới đã nằm ở file đích nhưng fsync `vault/` lỗi: là đã commit
+  /// (AD-7), để RAM không lệch với đĩa (`DW-3.5-1`). fsync lại một lần cho
+  /// lần đổi tên bền; vẫn lỗi thì chỉ mất điện ngay lúc này mới có thể đưa
+  /// file về bản cũ, vẫn nguyên vẹn.
+  Future<CardWriteResult> _commitRenamed() async {
+    try {
+      await _fileSync.fsyncDirectory(_paths.vaultDir);
+    } on Object {
+      // Lần ghi hay xóa kế tiếp trong `vault/` fsync lại thư mục.
+    }
+    return const CardWriteSuccess();
   }
 
   @override
@@ -705,37 +561,6 @@ int _systemUtcMs() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
 Future<FileSystemEntityType> _lstat(String path) =>
     FileSystemEntity.type(path, followLinks: false);
-
-Future<void> _deleteQuietly(String path) async {
-  try {
-    final file = File(path);
-    if (await file.exists()) {
-      await file.delete();
-    }
-  } on Object {
-    // Lần tạo sau dọn cả `vault/`.
-  }
-}
-
-/// Bytes của file, hoặc `null` khi không có file, không phải file thường,
-/// lớn hơn [maxBytes] hay đọc lỗi. Chỉ đọc tối đa `maxBytes + 1` byte.
-Future<Uint8List?> _readCapped(String path, int maxBytes) async {
-  try {
-    if (await FileSystemEntity.type(path) != FileSystemEntityType.file) {
-      return null;
-    }
-    final raf = await File(path).open();
-    try {
-      // Đọc dư một byte để phát hiện file vượt trần.
-      final bytes = await raf.read(maxBytes + 1);
-      return bytes.length > maxBytes ? null : bytes;
-    } finally {
-      await raf.close();
-    }
-  } on Object {
-    return null;
-  }
-}
 
 void _disposeQuietly(SecureKey? key) {
   try {

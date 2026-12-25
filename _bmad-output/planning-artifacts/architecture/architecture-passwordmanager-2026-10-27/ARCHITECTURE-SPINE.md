@@ -78,6 +78,7 @@ flowchart TD
     2. `LockoutGuard` ghi trước (AD-8), rồi chạy KDF ra KEK.
     3. So `kcv` bằng phép so hằng thời gian. Lệch → **`wrongPassword`**.
     4. Khớp → mật khẩu đúng: `LockoutGuard.recordSuccess()` (failCount = 0) **trước** mọi bước sau. Mở bọc DEK hoặc giải mã file dữ liệu lỗi → **`corrupt`**.
+  - KDF không chạy được (bước 2) là lỗi của app, không phải `corrupt` hay `wrongPassword`: hoàn lần thử (AD-8) rồi trả **`retry`**.
   - Đổi mật khẩu chính tính lại salt, tham số, `wrapNonce`, `wrappedDek`, `kcv`, `checksum` trong **một** lần ghi `header`. Kiểm tra lại mật khẩu ở FR-13 và FR-51 dùng bước 1, 3 và 4, bỏ phần `LockoutGuard`.
 
 ### AD-5 — Tham số và cách chạy Argon2id
@@ -106,6 +107,7 @@ flowchart TD
 - **Prevents:** vault hỏng khi tắt đột ngột; tài khoản tạo dở; card trùng khi crash giữa Lưu và xóa bản nháp; ghi muộn tạo lại thư mục đã xóa.
 - **Rule:**
   - Mọi lần ghi file (vault, guard, settings, export) đi qua `core/io/AtomicFileWriter`: ghi `<tên>.tmp` **cùng thư mục** với file đích → fsync file → rename đè → `FileSyncPort.fsyncDirectory`. Writer **không bao giờ tạo thư mục cha**; thư mục không tồn tại thì trả lỗi. Khởi động: xóa mọi `*.tmp` còn sót.
+  - Rename là điểm commit của `cards`. fsync thư mục lỗi sau rename thì vẫn là đã lưu/đã xóa (RAM theo file mới), và fsync lại đúng một lần; không báo lỗi, vì file cũ không còn. Chỉ lỗi trước rename mới là "không lưu được", khi đó file cũ còn nguyên (`DW-3.5-1`).
   - Mỗi thao tác nghiệp vụ commit đúng **một** file dữ liệu. Bước dọn dẹp đi sau phải idempotent.
   - Tạo tài khoản: dọn sạch `vault/` → tạo thư mục → ghi `cards` và `recent` rỗng → ghi `header` **cuối cùng**. Header là điểm commit.
   - Lưu card: **upsert theo `draft.cardId`** vào `cards`, sau đó xóa `draft`. Bản nháp còn chờ ghi thì ghi trước `cards`; lần ghi đó thành công thì app chết giữa hai bước để lại bản nháp giống hệt card. Ghi nháp lỗi không chặn việc lưu (story 3.6).
@@ -119,8 +121,10 @@ flowchart TD
 - **Binds:** FR-4, FR-5, FR-6, FR-8, TC-3
 - **Prevents:** tắt app giữa lúc kiểm tra để né thời gian chờ hoặc né lần xóa thứ 10; chỉnh đồng hồ hoặc khởi động lại để rút ngắn thời gian chờ; thời gian chờ vô hạn; lộ chuỗi gần đúng ra đĩa.
 - **Rule:** Chỉ `LockoutGuard` đọc/ghi `guard` (schema AD-20). File này không mã hóa. Rủi ro chấp nhận: root/jailbreak sửa được file, lớp bảo vệ thật là KDF. Máy trạng thái thuần nằm trong `core/guard`. Mỗi lúc chỉ một lần kiểm tra.
-  - **Trước KDF, một lần ghi:** `failCount += 1`. Nếu giá trị mới nằm trong 5–9 thì đặt luôn mốc chờ bằng `(bootId, monotonicMs)` hiện tại. Ghi lỗi → hủy lần thử, không chạy KDF.
-  - **Mật khẩu đúng** (kể cả khi sau đó ra `corrupt`): một lần ghi `failCount = 0` và xóa mốc chờ.
+  - **Trước KDF, một lần ghi:** `failCount += 1`. Nếu giá trị mới nằm trong 5–9 thì đặt luôn mốc chờ bằng `(bootId, monotonicMs)` hiện tại. Ghi lỗi → hủy lần thử, không chạy KDF, trả `unavailable`.
+  - **KDF lỗi:** hoàn lần thử vừa ghi (`failCount` và mốc chờ về như trước) rồi trả `retry`. Ghi hoàn lượt lỗi, hoặc app bị tắt trước khi hoàn, thì lần thử vẫn tính (FR-5).
+  - **Sai ở lần thứ 10:** `unlock` trả `wipeRequired`, không tự xóa; UI chuyển sang S5 (AD-21). **Gọi chồng** khi một lần kiểm tra đang chạy → `busy`, không ghi, không KDF.
+  - **Mật khẩu đúng** (kể cả khi sau đó ra `corrupt`): một lần ghi `failCount = 0` và xóa mốc chờ. Riêng ở lần thứ 10, ghi lỗi thì ghi lại đúng một lần; vẫn lỗi thì trả `retry`, không mở phiên, và tới khi đè được số 10 trên đĩa thì lỗi ghi trước KDF cũng là `retry` chứ không phải `unavailable`.
   - **Chuẩn hóa khi khởi động**, theo thứ tự, mỗi lần đặt lại đều ghi xuống ngay rồi mới hiển thị:
     1. `wiping = true` hoặc `failCount ≥ 10` → `WipeCoordinator` (AD-21).
     2. `failCount` 5–9 mà không có mốc chờ → mốc = bây giờ.
@@ -412,7 +416,7 @@ Sheet tạo mật khẩu ánh xạ chip sang `gen` theo FR-35 (123 → `digits`,
 | Id và thời gian | Theo AD-20. Hiển thị theo giờ máy, 24 giờ: `dd/MM/yyyy HH:mm` (Recent), `dd/MM/yyyy` (Export), giống nhau ở hai ngôn ngữ |
 | Thứ tự card | `createdAt` giảm dần, hòa thì theo id; sửa card không đổi `createdAt` (FR-18, FR-58) |
 | Tìm kiếm | `core/search/normalize`: chữ thường, bỏ dấu tiếng Việt, `đ` → `d`; khớp chuỗi con trên tiêu đề đã chuẩn hóa (FR-19) |
-| Lỗi | Core và services trả kiểu kết quả sealed (vd `UnlockResult`: `success`, `wrongPassword`, `lockedOut`, `corrupt`), không ném exception qua ranh giới lớp. UI ánh xạ kết quả sang key microcopy |
+| Lỗi | Core và services trả kiểu kết quả sealed (vd `UnlockResult`: `success`, `wrongPassword`, `lockedOut`, `corrupt`, `retry`, `unavailable`, `wipeRequired`, `busy`), không ném exception qua ranh giới lớp. UI ánh xạ kết quả sang key microcopy |
 | Chuỗi giao diện | `flutter gen-l10n`, ARB `vi` + `en`. Key ARB = key microcopy trong `EXPERIENCE.md`, đổi `.` thành camelCase. Delegate Cupertino lấy từ `cupertino_ui`. Không hard-code chuỗi trong widget |
 | Màu và token | Token lấy từ `DESIGN.md`, định nghĩa một lần trong `features/shared/theme/`; có cặp light/dark cho mọi token |
 | Recent | Lọc mục quá 72 giờ khi đọc và khi mở sheet. Mỗi lần ghi Recent thì dọn mục hết hạn. Khi S16 đang mở, đặt một timer cho mục sắp hết hạn tiếp theo (FR-41) |
