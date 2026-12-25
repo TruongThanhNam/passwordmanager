@@ -306,7 +306,8 @@ class _PageSheetRoute<T> extends CupertinoSheetRoute<T> {
 
 /// Form sheet tablet: hộp căn giữa trên scrim, rộng tối đa
 /// [PakSpacing.contentMaxTablet], cao tối đa [modalFormSheetMaxHeight], bo
-/// [PakRadius.md]. Chạm scrim không đóng.
+/// [PakRadius.md]. Chạm scrim không đóng. Bàn phím mở thì hộp nằm trọn trên
+/// bàn phím, nội dung không còn thấy `viewInsets` (không đệm lần hai).
 class _FormSheetRoute<T> extends PopupRoute<T> {
   _FormSheetRoute({required this.builder, required this.barrierColor});
 
@@ -330,18 +331,25 @@ class _FormSheetRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(PakSpacing.s6),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: PakSpacing.contentMaxTablet,
-              maxHeight: modalFormSheetMaxHeight,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(PakRadius.md),
-              child: SizedBox.expand(child: builder(context)),
+    return Padding(
+      padding: MediaQuery.viewInsetsOf(context),
+      child: MediaQuery.removeViewInsets(
+        context: context,
+        removeBottom: true,
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(PakSpacing.s6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: PakSpacing.contentMaxTablet,
+                  maxHeight: modalFormSheetMaxHeight,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(PakRadius.md),
+                  child: SizedBox.expand(child: Builder(builder: builder)),
+                ),
+              ),
             ),
           ),
         ),
