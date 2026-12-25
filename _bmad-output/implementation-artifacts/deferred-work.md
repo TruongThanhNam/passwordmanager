@@ -226,18 +226,22 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-2-1-dem-lan-nhap-sai-ben-vung.md`
   summary: Trên Windows, `tearDown` gọi `sandbox.deleteSync(recursive: true)` thỉnh thoảng fail với errno 145 (thư mục chưa rỗng), làm test pass bị báo fail (`account_service_test`, `settings_store_test`, `lockout_guard_test`).
   evidence: Có từ trước story 2.1: baseline `92c25d2` fail 2/8 lần chạy `account_service_test` + `settings_store_test` với đúng lỗi này; nhánh 2.1 fail 1 test ở 2/2 lần chạy đầy đủ (`lockout_guard_test` dọn thư mục cùng cách). CI chạy ubuntu nên không gặp. Hướng sửa: helper dọn sandbox dùng chung trong `test/support/` có thử lại vài lần.
+  status: done — 2026-12-25 — SHA ecf48b0: `deleteSandbox` trong `test/support/sandbox.dart` thử lại tối đa 10 lần, thay mọi chỗ dọn thư mục tạm trong `test/`.
 - id: DW-2.1-2
   source_spec: `_bmad-output/implementation-artifacts/spec-2-1-dem-lan-nhap-sai-ben-vung.md`
   summary: Tài khoản mới có thể kế thừa trạng thái guard của tài khoản trước: `normalize(hasAccount: false)` nạp `failCount` từ `guard` còn sót, `create()` không đặt lại file lẫn digest chuỗi sai trong RAM; `failCount` cũ là 10 thì tài khoản mới bị chặn ngay.
   evidence: Medium. Story 2.1 chưa có đường nào để lại `guard` mà mất `header` (chỉ khi `header` bị mất ngoài ý muốn); digest chỉ lọt qua khi có S3 → S1 cùng process (chưa có). Spec 2.1 cấm `create()` chạm `guard`. Story 2.3/2.4 phải bảo đảm `WipeCoordinator` gọi `LockoutGuard.reset()` (đặt file về 0 và bỏ digest), và cân nhắc `normalize` không nạp `failCount` khi không có `header`; test hiện có `ad08_create_never_reads_or_writes_guard` không chạy `bootstrap()` trước `create()` nên không bắt được.
+  status: done — 2026-12-25 — SHA 17d24a3 (story 2.3): `WipeCoordinator.resumeIfNeeded` dọn im lặng `vault/` và `guard` sót khi không có `header`, `run` kết thúc bằng `LockoutGuard.reset()` (đặt file về 0, bỏ digest). Test `ad26_no_account_with_stale_guard_is_cleaned`, `ad08_ad26_no_header_with_stale_guard_resets_guard`, `fr12_ad21_wipe_after_tenth_wrong_leaves_clean_slate`.
 - id: DW-2.1-3
   source_spec: `_bmad-output/implementation-artifacts/spec-2-1-dem-lan-nhap-sai-ben-vung.md`
   summary: Mật khẩu đúng nhưng lần ghi `recordSuccess()` lỗi thì đĩa vẫn giữ `failCount` đã tăng; tắt app trước lần thử kế tiếp thì lần mở sau thấy số cũ, ở lần thứ 10 sẽ bị chặn (và bị xóa khi 2.3 nối `normalize` → `WipeCoordinator`) dù người dùng đã đăng nhập đúng.
   evidence: Medium, hiếm (lần ghi ngay sau một lần ghi thành công phải lỗi). Spec 2.1 chủ ý cho đăng nhập tiếp khi ghi lỗi. Story 2.3 cần chốt cách xử lý trước khi nối xóa ở `failCount ≥ 10`, ví dụ thử ghi lại khi khóa phiên, hoặc từ chối mở khóa khi không ghi được lần đặt lại.
+  status: done — 2026-12-25 — SHA 2c5bdee (story 3.1): phần còn lại đã chuyển sang `DW-2.3-2` và đóng ở đó; rủi ro cuối cùng nằm ở `DW-3.1-1`.
 - id: DW-2.1-4
   source_spec: `_bmad-output/implementation-artifacts/spec-2-1-dem-lan-nhap-sai-ben-vung.md`
   summary: Tài liệu kế hoạch chưa có hai kết quả mới của `unlock`. UX-DR42 (EXPERIENCE.md, epics.md) không có trạng thái S3 cho `UnlockUnavailable` (không ghi được lần thử xuống `guard`), S3 dùng lại `create.unavailable` mà UX chưa chốt. Danh sách `UnlockResult` ở ARCHITECTURE-SPINE.md:414 và epics.md chỉ ghi `success`/`wrongPassword`/`lockedOut`/`corrupt` (spine ghi "vd", không bắt buộc đủ).
   evidence: Low. Code review vòng 2 story 2.1 (blind-hunter). Spec 2.1 (Always) chủ ý dùng `createUnavailable`, nên code đúng spec; chỉ tài liệu UX/kiến trúc lệch. Sửa bằng `docs(ux)`/`docs(planning)`, nên làm trước story 2.5, vì 2.5 thêm một kết quả "thử lại" vào cùng chỗ.
+  status: done — 2026-12-25 — SHA a624970: AD-4, AD-8, bảng quy ước của spine, `epics.md` (UX-DR42) và `EXPERIENCE.md` ghi đủ tám biến thể `UnlockResult`; người dùng chốt S3 giữ `create.unavailable`.
 
 ## Deferred from: code review of spec-2-2-thoi-gian-cho-30-phut-khong-phu-thuoc-dong-ho-may.md (2026-11-21)
 
@@ -245,6 +249,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-2-2-thoi-gian-cho-30-phut-khong-phu-thuoc-dong-ho-may.md`
   summary: Mở rộng DW-2.1-2. `guard` cũ còn `failCount` 5–9 khi mất `header` thì sau `create()` tài khoản mới vào S3 ở trạng thái chờ 30:00, `unlock` trả `UnlockLockedOut`, và `waitRemaining` neo lại rồi ghi mốc vào `guard` cũ.
   evidence: Code review story 2.2 (edge-case-hunter). Có từ trước: `normalize(hasAccount: false)` nạp `failCount` từ file sót, `create()` không đặt lại (spec 2.1 cấm). Story 2.2 đổi hậu quả từ "ít lượt hơn" sang "bị chờ 30 phút". Sửa cùng DW-2.1-2 (story 2.3/2.4: `LockoutGuard.reset()` khi tạo hoặc xóa, hoặc `normalize` không nạp khi không có `header`).
+  status: done — 2026-12-25 — SHA 17d24a3 (story 2.3): `WipeCoordinator.resumeIfNeeded` dọn im lặng `vault/` và `guard` sót khi không có `header`, `run` kết thúc bằng `LockoutGuard.reset()` (đặt file về 0, bỏ digest). Test `ad26_no_account_with_stale_guard_is_cleaned`, `ad08_ad26_no_header_with_stale_guard_resets_guard`, `fr12_ad21_wipe_after_tenth_wrong_leaves_clean_slate`.
 
 ## Deferred from: code review of spec-2-3-tu-xoa-du-lieu-o-lan-sai-thu-10.md (2026-11-22)
 

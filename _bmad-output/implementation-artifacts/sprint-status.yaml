@@ -189,14 +189,14 @@ action_items:
       S3 cho UnlockUnavailable/UnlockRetry và key login.retry (EXPERIENCE.md, UX-DR42),
       câu KDF lỗi hoàn lượt trong AD-8; đóng DW-2.1-4"
     owner: "PM (John) / namtruong"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-14-đóng-dw-2-1-2-và-dw-2-2-1-với-sha-17d24a"
     epic: 2
     action: "Đóng DW-2.1-2 và DW-2.2-1 với SHA 17d24a3 và CI run 45011608661; ghi
       vào DW-2.1-3 rằng phần còn lại thuộc DW-2.3-2"
     owner: "namtruong"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-15-quyết-định-hướng-sửa-dw-2-3-1-kiểm-lần-h"
     epic: 2
@@ -218,7 +218,7 @@ action_items:
     action: "Helper dọn sandbox dùng chung trong test/support có thử lại (đóng DW-2.1-1),
       thay deleteSync ở 6 nơi"
     owner: "dev (Amelia)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-18-tách-lớp-kết-quả-khỏi-account_service-da"
     epic: 2
@@ -239,7 +239,7 @@ action_items:
     action: "Thêm vào checklist PR của story: đóng mục DW đã giải quyết (ghi SHA,
       bổ sung CI run khi merge) và task docs khi thêm biến thể sealed hay key microcopy"
     owner: "namtruong"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-21-epic-3-nối-hook-clearclipboard-của-wipec"
     epic: 2
