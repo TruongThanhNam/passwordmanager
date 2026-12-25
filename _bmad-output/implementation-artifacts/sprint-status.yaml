@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 11-02-2026 16:41
-last_updated: 12-16-2026 00:23
+last_updated: 12-25-2026 10:23
 project: passwordmanager
 project_key: NOKEY
 tracking_system: file-system
@@ -203,7 +203,7 @@ action_items:
     action: "Quyết định hướng sửa DW-2.3-1 (kiểm lần hai trước khi dọn im lặng hoặc
       chỉ dọn khi wiping) và DW-2.3-2 trước khi Epic 3 ghi cards thật"
     owner: "architect (Winston)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-16-sửa-lỗi-dark-mode-resolve-màu-pakcolors"
     epic: 2
@@ -211,7 +211,7 @@ action_items:
       kèm test Brightness.dark cho từng màn và đưa vào Definition of Done của story
       có UI"
     owner: "dev (Amelia)"
-    status: open
+    status: done
     ref: "_bmad-output/implementation-artifacts/epic-2-retro-2026-11-22.md"
   - id: "epic-2-retro-item-17-helper-dọn-sandbox-dùng-chung-trong-test"
     epic: 2

@@ -208,7 +208,10 @@ class _CreateAccountScreenState extends ConsumerState<CreateAccountScreen> {
                   child: Text(
                     l10n.createWarning,
                     style: PakTextStyles.body.copyWith(
-                      color: PakColors.inkPrimary,
+                      color: CupertinoDynamicColor.resolve(
+                        PakColors.inkPrimary,
+                        context,
+                      ),
                     ),
                   ),
                 ),

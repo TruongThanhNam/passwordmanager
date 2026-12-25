@@ -68,7 +68,12 @@ class _WipingScreenState extends ConsumerState<WipingScreen> {
               Text(
                 l10n.wiping,
                 textAlign: TextAlign.center,
-                style: PakTextStyles.body.copyWith(color: PakColors.inkPrimary),
+                style: PakTextStyles.body.copyWith(
+                  color: CupertinoDynamicColor.resolve(
+                    PakColors.inkPrimary,
+                    context,
+                  ),
+                ),
               ),
             ],
           ),

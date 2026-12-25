@@ -3,6 +3,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/features/shared/secret_field.dart';
+import 'package:pak_manager/features/shared/theme/pak_colors.dart';
+
+import '../../support/text_colors.dart';
 
 /// Gỡ ô rồi hủy [controller] (gọi cuối mỗi test).
 Future<void> _finish(
@@ -19,14 +22,18 @@ Future<void> _pump(
   TextEditingController controller, {
   bool show = true,
   bool enabled = true,
+  String? placeholder,
+  Brightness brightness = Brightness.light,
 }) => tester.pumpWidget(
   CupertinoApp(
+    theme: CupertinoThemeData(brightness: brightness),
     home: CupertinoPageScaffold(
       child: Center(
         child: show
             ? SecretField(
                 controller: controller,
                 enabled: enabled,
+                placeholder: placeholder,
                 revealLabel: 'Hiện mật khẩu',
                 hideLabel: 'Ẩn mật khẩu',
               )
@@ -292,6 +299,50 @@ void main() {
     // Mở lại: vẫn che, người dùng tự bấm hiện nếu muốn.
     await _pump(tester, controller);
     expect(editable().obscureText, isTrue);
+
+    await _finish(tester, controller);
+  });
+
+  testWidgets('nfr13_ux_dr19_login_field_uses_dark_tokens_in_dark_mode', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      controller,
+      placeholder: 'Mật khẩu chính',
+      brightness: Brightness.dark,
+    );
+    expect(
+      renderedTextColor(tester, 'Mật khẩu chính'),
+      PakColors.inkDisabled.darkColor.toARGB32(),
+    );
+
+    await tester.enterText(find.byType(EditableText), 'fake secret value');
+    await tester.pump();
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(
+      editable.style.color?.toARGB32(),
+      PakColors.inkPrimary.darkColor.toARGB32(),
+    );
+    expect(
+      editable.cursorColor.toARGB32(),
+      PakColors.accent.darkColor.toARGB32(),
+    );
+    final box = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(CupertinoTextField),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .map((b) => b.decoration)
+        .whereType<BoxDecoration>()
+        .firstWhere((d) => d.border != null);
+    expect(box.color?.toARGB32(), PakColors.surfaceRaised.darkColor.toARGB32());
+    expect(
+      (box.border! as Border).top.color.toARGB32(),
+      PakColors.border.darkColor.toARGB32(),
+    );
 
     await _finish(tester, controller);
   });
