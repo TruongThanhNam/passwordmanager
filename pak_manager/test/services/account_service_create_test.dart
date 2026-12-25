@@ -196,36 +196,33 @@ void main() {
       expect(Directory(paths.pakDir).existsSync(), isFalse);
     });
 
-    test(
-      'ad22accountPassword_bytes_are_wiped_on_success_and_failure',
-      () async {
-        for (final ok in [true, false]) {
-          Uint8List? seen;
-          final sync = RecordingFileSync();
-          final s = service(
-            writer: AtomicFileWriter(sync),
-            fileSync: sync,
-            derive: (password, _, _) async {
-              seen = password;
-              expect(password, isNot(everyElement(0)));
-              return ok ? sodium.secureCopy(accountKekBytes()) : null;
-            },
-          );
+    test('ad22_password_bytes_are_wiped_on_success_and_failure', () async {
+      for (final ok in [true, false]) {
+        Uint8List? seen;
+        final sync = RecordingFileSync();
+        final s = service(
+          writer: AtomicFileWriter(sync),
+          fileSync: sync,
+          derive: (password, _, _) async {
+            seen = password;
+            expect(password, isNot(everyElement(0)));
+            return ok ? sodium.secureCopy(accountKekBytes()) : null;
+          },
+        );
 
-          final result = await s.create(accountPassword);
+        final result = await s.create(accountPassword);
 
-          expect(result, ok ? isA<CreateSuccess>() : isA<CreateFailure>());
-          expect(seen, hasLength(accountPassword.length));
-          expect(seen, everyElement(0));
-          if (result is CreateSuccess) {
-            result.session.lock();
-          }
-          if (Directory(paths.vaultDir).existsSync()) {
-            Directory(paths.vaultDir).deleteSync(recursive: true);
-          }
+        expect(result, ok ? isA<CreateSuccess>() : isA<CreateFailure>());
+        expect(seen, hasLength(accountPassword.length));
+        expect(seen, everyElement(0));
+        if (result is CreateSuccess) {
+          result.session.lock();
         }
-      },
-    );
+        if (Directory(paths.vaultDir).existsSync()) {
+          Directory(paths.vaultDir).deleteSync(recursive: true);
+        }
+      }
+    });
 
     test('ux_dr10_concurrent_create_runs_once', () async {
       final gate = Completer<void>();

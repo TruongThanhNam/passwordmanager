@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pak_manager/core/format/guard_codec.dart';
 import 'package:pak_manager/core/format/settings_codec.dart';
 import 'package:pak_manager/core/guard/guard_state.dart';
+import 'package:pak_manager/core/model/card_draft.dart';
 import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/features/auth/login_screen.dart';
 import 'package:pak_manager/features/auth/wiping_screen.dart';
@@ -27,7 +28,7 @@ import 'package:pak_manager/services/storage_bootstrap.dart';
 import 'package:pak_manager/services/wipe_coordinator.dart';
 import 'package:sodium/sodium_sumo.dart';
 
-import 'support/account_fakes.dart' show fakeSession;
+import 'support/account_fakes.dart' show FakeCardStore, fakeSession;
 import 'support/port_fakes.dart';
 import 'support/sandbox.dart';
 
@@ -627,6 +628,53 @@ void main() {
       ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(find.byType(HomeShell), findsNothing);
+    expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('fr26_ad09_run_pak_app_flushes_draft_on_background_and_lock', (
+    tester,
+  ) async {
+    app.runPakApp(
+      _unavailableStorage(),
+      fileSync: RecordingFileSync(),
+      systemInfo: FakeSystemInfo(35),
+      clock: FakeClock(),
+      clipboard: FakeClipboardPort(),
+      releaseMode: false,
+    );
+    await tester.pump();
+    await tester.pump();
+    final gate = tester.state<SessionGateState>(find.byType(SessionGate));
+    final store = FakeCardStore();
+    final session = fakeSession(null, store);
+    gate.controller.enter(session);
+    await tester.pumpAndSettle();
+
+    void type(String title) => session.updateDraft(
+      mode: CardDraftMode.create,
+      cardId: 'dddddddd-0000-4000-8000-000000000001',
+      title: title,
+      username: '',
+      password: '',
+      note: '',
+    );
+    // `pump()` không đẩy đồng hồ: hạn debounce chưa tới, chỉ flush mới ghi.
+    type('nền');
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await tester.pump();
+    expect(store.draftOnDisk?.title, 'nền');
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+
+    type('khóa');
+    unawaited(gate.controller.lock());
+    await tester.pump();
+    expect(store.draftOnDisk?.title, 'khóa');
+    await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
   });
 
