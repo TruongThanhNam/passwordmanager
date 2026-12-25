@@ -97,7 +97,7 @@ flowchart TD
 - **Rule:**
   - `vault/` gồm `header`, `cards`, `recent`, `draft`. Mỗi file dữ liệu là JSON (schema ở AD-20), được mã hóa XChaCha20-Poly1305 bằng DEK, nonce ngẫu nhiên mỗi lần ghi, associated data `PAK-VAULT/<loại>/v<N>`.
   - Mở khóa thì giải mã toàn bộ vào RAM. Tìm kiếm chạy trong RAM, không có chỉ mục trên đĩa.
-  - Có `header` mà thiếu `cards` hoặc `recent` → `corrupt`. Thiếu `draft` nghĩa là không có bản nháp.
+  - Có `header` mà thiếu `cards` hoặc `recent` → `corrupt`. Thiếu `draft` nghĩa là không có bản nháp; `draft` hỏng cũng vậy (AD-20).
   - Tiêu đề, tên đăng nhập, mật khẩu, Note, Recent và bản nháp **chỉ** được ghi xuống đĩa bên trong các file này.
 
 ### AD-7 — Ghi nguyên tử, mỗi thao tác commit một file
@@ -108,10 +108,10 @@ flowchart TD
   - Mọi lần ghi file (vault, guard, settings, export) đi qua `core/io/AtomicFileWriter`: ghi `<tên>.tmp` **cùng thư mục** với file đích → fsync file → rename đè → `FileSyncPort.fsyncDirectory`. Writer **không bao giờ tạo thư mục cha**; thư mục không tồn tại thì trả lỗi. Khởi động: xóa mọi `*.tmp` còn sót.
   - Mỗi thao tác nghiệp vụ commit đúng **một** file dữ liệu. Bước dọn dẹp đi sau phải idempotent.
   - Tạo tài khoản: dọn sạch `vault/` → tạo thư mục → ghi `cards` và `recent` rỗng → ghi `header` **cuối cùng**. Header là điểm commit.
-  - Lưu card: **upsert theo `draft.cardId`** vào `cards`, sau đó xóa `draft`.
+  - Lưu card: **upsert theo `draft.cardId`** vào `cards`, sau đó xóa `draft`. Bản nháp còn chờ ghi thì ghi trước `cards`; lần ghi đó thành công thì app chết giữa hai bước để lại bản nháp giống hệt card. Ghi nháp lỗi không chặn việc lưu (story 3.6).
   - Lúc mở khóa, bản nháp bị bỏ không hỏi (không hiện S6) nếu:
     - `mode=create` mà `cardId` đã có trong `cards`;
-    - `mode=edit` mà `cardId` không còn trong `cards`.
+    - `mode=edit` mà `cardId` không còn trong `cards`, hoặc nội dung giống hệt card đó (story 3.6).
 
 ### AD-8 — `LockoutGuard`: bộ đếm sai bền vững, fail-closed, không phụ thuộc đồng hồ máy
 
@@ -291,7 +291,7 @@ flowchart TD
 - **Rule:**
   - Mỗi file có đúng một codec trong `lib/core/format/`: `header_codec`, `vault_file_codec`, `export_codec`, `settings_codec`, `guard_codec`. Không nơi nào khác được gọi `jsonEncode`/`jsonDecode` hay tự ghép byte cho các file này.
   - Số nguyên nhị phân là little-endian. Thời gian là UTC epoch ms (`int`). Id là UUIDv4 chữ thường có gạch nối. Mọi key đều bắt buộc. JSON là UTF-8.
-  - Thiếu key, sai kiểu hoặc `v` lạ → `corrupt`. Riêng `settings` và `guard` theo AD-13 và AD-8.
+  - Thiếu key, sai kiểu hoặc `v` lạ → `corrupt`. Riêng `settings` và `guard` theo AD-13 và AD-8. Ngoại lệ cho `draft` (người dùng, 2026-12-25): file không giải mã được, vượt trần hay `v` lạ thì coi như không có bản nháp; mở khóa vẫn thành công, file để nguyên tới khi bản nháp mới ghi đè.
 
 | File | Dạng v1 |
 | --- | --- |

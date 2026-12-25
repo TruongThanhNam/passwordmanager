@@ -17,6 +17,7 @@ Script không import `lib/` của app; nó tự ghép byte theo AD-20 để gold
 | wrapNonce (header) | `404142434445464748494a4b4c4d4e4f5051525354555657` |
 | nonce `cards` | `606162636465666768696a6b6c6d6e6f7071727374757677` |
 | nonce `recent` | `808182838485868788898a8b8c8d8e8f9091929394959697` |
+| nonce `draft` | `a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7` |
 
 ## Bản rõ
 
@@ -32,9 +33,15 @@ Script không import `lib/` của app; nó tự ghép byte theo AD-20 để gold
 {"v":1,"items":[{"password":"K9#mVq2!xLp7wZr","recordedAt":1762390800000}]}
 ```
 
+`draft` (AD `PAK-VAULT/draft/v1`):
+
+```json
+{"v":1,"mode":"edit","cardId":"a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d","title":"Ngân hàng giả (đang sửa)","username":"nguyen.van.a","password":"","note":"Bản nháp giả, còn thiếu mật khẩu.","updatedAt":1762394400000}
+```
+
 ## File
 
 - `header`: 155 byte, layout AD-20 little-endian; AD bọc DEK = byte [0,35);
   `kcv` = BLAKE2b-16 khóa KEK trên `PAK-KCV-v1`; `checksum` = BLAKE2b-256 trên
   [0,123).
-- `cards`, `recent`: `nonce[24] ‖ ciphertext‖tag`, XChaCha20-Poly1305 bằng DEK.
+- `cards`, `recent`, `draft`: `nonce[24] ‖ ciphertext‖tag`, XChaCha20-Poly1305 bằng DEK.

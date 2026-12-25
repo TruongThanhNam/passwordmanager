@@ -3,6 +3,7 @@ import 'dart:collection';
 
 import 'package:sodium/sodium_sumo.dart';
 
+import '../core/model/card_draft.dart';
 import '../core/model/recent_entry.dart';
 import '../core/model/vault_card.dart';
 
@@ -61,8 +62,8 @@ final class CardWriteTooLarge extends CardWriteResult {
   String toString() => 'CardWriteTooLarge()';
 }
 
-/// Đường ra đĩa và nguồn id/thời gian của card cho [VaultSession] (AD-3,
-/// AD-7). `AccountService` cài bằng `VaultFileCodec` + `AtomicFileWriter`.
+/// Đường ra đĩa và nguồn id/thời gian của card và bản nháp cho
+/// [VaultSession] (AD-3, AD-7). `AccountService` cài bằng `VaultFileCodec` + `AtomicFileWriter`.
 abstract interface class CardStorePort {
   /// UUIDv4 chữ thường mới, lấy từ CSPRNG (AD-16).
   String newId();
@@ -73,6 +74,13 @@ abstract interface class CardStorePort {
   /// Mã hóa toàn bộ [cards] bằng [dek] rồi ghi nguyên tử `vault/cards`
   /// đúng một lần. Không ném.
   Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek);
+
+  /// Mã hóa [draft] bằng [dek] rồi ghi nguyên tử `vault/draft`. `false` khi
+  /// không ghi được hoặc vượt trần. Không ném.
+  Future<bool> writeDraft(CardDraft draft, SecureKey dek);
+
+  /// Xóa `vault/draft`; không có file cũng là xong (`true`). Không ném.
+  Future<bool> deleteDraft();
 }
 
 /// Kết quả [VaultSession.upsertCard] khi phiên còn mở.
@@ -155,12 +163,18 @@ final class _QueuedOp<T> {
 ///
 /// Card luôn được giữ theo thứ tự hiển thị (FR-18): `createdAt` giảm dần,
 /// hòa thì id tăng dần.
+///
+/// Bản nháp (FR-26): phiên giữ bản nháp **mong muốn** (`null` = không có) và
+/// cờ "đĩa chưa khớp". Một thao tác duy nhất ([_syncDraft]) đưa
+/// `vault/draft` về đúng trạng thái đó, nên timer, [flushDraft], [upsertCard]
+/// và [discardDraft] không giẫm lên nhau.
 final class VaultSession {
   VaultSession({
     required SecureKey this._dek,
     required List<VaultCard> cards,
     required List<RecentEntry> recent,
     this._cardStore,
+    this._draft,
   }) : _cards = _sortedCards(cards),
        _recent = List<RecentEntry>.unmodifiable(recent);
 
@@ -172,6 +186,22 @@ final class VaultSession {
   /// [CardSaveFailed], [deleteCard] trả [CardDeleteFailed], [newCardId] trả
   /// `null`.
   final CardStorePort? _cardStore;
+
+  /// Từ thay đổi đầu tiên chưa ghi tới lúc bắt đầu ghi bản nháp. Gõ tiếp
+  /// không lùi hạn; phần còn lại của 500 ms dành cho chính lần ghi.
+  static const Duration draftDebounce = Duration(milliseconds: 300);
+
+  /// Số lần ghi tối đa trong một [flushDraft]: người dùng còn gõ trong lúc
+  /// ghi thì ghi lại, nhưng không giữ chân trình tự khóa mãi.
+  static const int _maxFlushPasses = 3;
+
+  /// Bản nháp mong muốn; `null` = không có bản nháp.
+  CardDraft? _draft;
+
+  /// `true` khi `vault/draft` chưa khớp [_draft].
+  bool _draftStale = false;
+
+  Timer? _draftTimer;
 
   final StreamController<void> _cardsChanged = StreamController<void>.broadcast(
     sync: true,
@@ -214,6 +244,12 @@ final class VaultSession {
   /// Card mới lấy `createdAt` = [CardStorePort.nowUtcMs] lúc op chạy; id đã
   /// có giữ `createdAt` cũ nên không đổi vị trí (FR-18). Phiên đã khóa →
   /// [SessionLocked], không I/O. Không ném.
+  ///
+  /// Bản nháp cùng [id] bị xóa trong cùng op, sau khi `cards` đã ghi xong;
+  /// xóa lỗi vẫn là [CardSaved]. Bản nháp còn chờ ghi thì được ghi **trước**
+  /// `cards`: lần ghi nháp đó thành công thì app chết giữa hai bước để lại
+  /// bản nháp giống hệt card, lần mở khóa sau bỏ nó
+  /// ([CardDraft.isRedundantFor]). Ghi nháp lỗi không chặn việc lưu.
   Future<SessionResult<CardSaveResult>> upsertCard({
     required String id,
     required String title,
@@ -243,12 +279,19 @@ final class VaultSession {
                   if (c.id == id) card else c,
               ];
         final sorted = _sortedCards(next);
+        if (_draft?.cardId == id) {
+          await _syncDraft(dek);
+        }
         switch (await store.write(sorted, dek)) {
           case CardWriteSuccess():
             // Khóa trong lúc ghi: file đã commit nhưng phiên đã bỏ dữ liệu.
             if (!isLocked) {
               _cards = sorted;
               _cardsChanged.add(null);
+              if (_draft?.cardId == id) {
+                _setDraft(null);
+                await _syncDraft(dek);
+              }
             }
             return CardSaved(card);
           case CardWriteFailure():
@@ -267,6 +310,9 @@ final class VaultSession {
   /// danh sách trong RAM và phát [cardsChanged]. [id] không còn trong danh
   /// sách → [CardDeleted], không ghi. Phiên đã khóa → [SessionLocked], không
   /// I/O. Không ném.
+  ///
+  /// Bản nháp cùng [id] bị xóa trong cùng op, sau khi `cards` đã ghi xong;
+  /// xóa lỗi vẫn là [CardDeleted].
   Future<SessionResult<CardDeleteResult>> deleteCard(String id) {
     final store = _cardStore;
     return run<CardDeleteResult>((dek) async {
@@ -287,6 +333,10 @@ final class VaultSession {
             if (!isLocked) {
               _cards = next;
               _cardsChanged.add(null);
+              if (_draft?.cardId == id) {
+                _setDraft(null);
+                await _syncDraft(dek);
+              }
             }
             return const CardDeleted();
           case CardWriteFailure() || CardWriteTooLarge():
@@ -296,6 +346,105 @@ final class VaultSession {
         return const CardDeleteFailed();
       }
     });
+  }
+
+  /// Bản nháp hiện có; `null` = không có.
+  SessionResult<CardDraft?> readDraft() =>
+      isLocked ? const SessionLocked() : SessionOk(_draft);
+
+  /// Form card vừa đổi (FR-26): thay bản nháp duy nhất bằng nội dung này và
+  /// hẹn ghi trong [draftDebounce]. Im lặng: ghi lỗi thì thử lại ở thay đổi
+  /// kế hoặc ở [flushDraft]. Phiên đã khóa hoặc không có [CardStorePort] thì
+  /// không làm gì. Không ném.
+  void updateDraft({
+    required CardDraftMode mode,
+    required String cardId,
+    required String title,
+    required String username,
+    required String password,
+    required String note,
+  }) {
+    final store = _cardStore;
+    if (isLocked || store == null) {
+      return;
+    }
+    _setDraft(
+      CardDraft(
+        mode: mode,
+        cardId: cardId,
+        title: title,
+        username: username,
+        password: password,
+        note: note,
+        updatedAt: store.nowUtcMs(),
+      ),
+    );
+    _draftTimer ??= Timer(draftDebounce, () {
+      _draftTimer = null;
+      unawaited(run<void>(_syncDraft));
+    });
+  }
+
+  /// Bỏ bản nháp và xóa `vault/draft` ngay, im lặng. Không có bản nháp và đĩa
+  /// đã khớp, hoặc phiên đã khóa, thì không có I/O. Xóa lỗi thì
+  /// [flushDraft] thử lại. Không ném.
+  Future<void> discardDraft() async {
+    if (isLocked) {
+      return;
+    }
+    if (_draft != null) {
+      _setDraft(null);
+    }
+    if (_draftStale) {
+      await run<void>(_syncDraft);
+    }
+  }
+
+  /// Đưa thay đổi bản nháp đang chờ (ghi hoặc xóa) xuống đĩa ngay; trình tự
+  /// khóa gọi trước khi hủy DEK (AD-9). Lỗi bị nuốt. Không có gì chờ hoặc
+  /// phiên đã khóa thì không có I/O. Không ném.
+  Future<void> flushDraft() async {
+    if (isLocked || !_draftStale) {
+      return;
+    }
+    await run<void>((dek) async {
+      for (var pass = 0; pass < _maxFlushPasses && _draftStale; pass++) {
+        if (!await _syncDraft(dek)) {
+          return;
+        }
+      }
+    });
+  }
+
+  void _setDraft(CardDraft? draft) {
+    _draft = draft;
+    _draftStale = true;
+    if (draft == null) {
+      _draftTimer?.cancel();
+      _draftTimer = null;
+    }
+  }
+
+  /// Đưa `vault/draft` về [_draft] bằng một lần ghi hoặc xóa; chỉ chạy trong
+  /// một op của hàng đợi. Thay đổi đến trong lúc ghi giữ [_draftStale] bật.
+  /// `false` khi I/O lỗi. Không ném.
+  Future<bool> _syncDraft(SecureKey dek) async {
+    final store = _cardStore;
+    if (isLocked || !_draftStale || store == null) {
+      return true;
+    }
+    final target = _draft;
+    try {
+      final done = target == null
+          ? await store.deleteDraft()
+          : await store.writeDraft(target, dek);
+      if (done && identical(_draft, target)) {
+        _draftStale = false;
+      }
+      return done;
+    } on Object {
+      return false;
+    }
   }
 
   /// Mục Recent đã giải mã.
@@ -372,6 +521,8 @@ final class VaultSession {
     _dek = null;
     _cards = const [];
     _recent = const [];
+    _setDraft(null);
+    _draftStale = false;
     _cancelQueued();
     unawaited(_cardsChanged.close());
     try {

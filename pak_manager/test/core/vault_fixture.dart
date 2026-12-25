@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:pak_manager/core/crypto/kdf.dart';
 import 'package:pak_manager/core/crypto/random_source.dart';
+import 'package:pak_manager/core/model/card_draft.dart';
 import 'package:pak_manager/core/model/recent_entry.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -31,6 +32,7 @@ Uint8List fixtureSalt() => seq(0x20, 16);
 Uint8List fixtureWrapNonce() => seq(0x40, 24);
 Uint8List fixtureCardsNonce() => seq(0x60, 24);
 Uint8List fixtureRecentNonce() => seq(0x80, 24);
+Uint8List fixtureDraftNonce() => seq(0xA0, 24);
 
 const fixtureCards = [
   VaultCard(
@@ -54,6 +56,16 @@ const fixtureCards = [
 const fixtureRecent = [
   RecentEntry(password: 'K9#mVq2!xLp7wZr', recordedAt: 1762390800000),
 ];
+
+const fixtureDraft = CardDraft(
+  mode: CardDraftMode.edit,
+  cardId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+  title: 'Ngân hàng giả (đang sửa)',
+  username: 'nguyen.van.a',
+  password: '',
+  note: 'Bản nháp giả, còn thiếu mật khẩu.',
+  updatedAt: 1762394400000,
+);
 
 /// [RandomSource] trả lần lượt các buffer cho trước; hết thì ném.
 final class QueueRandomSource implements RandomSource {

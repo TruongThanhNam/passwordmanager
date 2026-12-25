@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/model/card_draft.dart';
 import '../../core/model/vault_card.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/vault_session.dart';
@@ -25,7 +26,9 @@ bool isBlank(String text) => text.trim().isEmpty;
 
 /// S9 "Card mới" và S10 "Sửa card" (FR-21, FR-22, FR-24, UX-DR): page-sheet
 /// mở qua `ModalPresenter`. Có [initial] là S10: các ô điền sẵn giá trị của
-/// card, và "thay đổi" là khác giá trị đó.
+/// card, và "thay đổi" là khác giá trị đó. Có [draft] (FR-26): các ô điền
+/// sẵn bản nháp, "thay đổi" vẫn so với [initial], nên người mở form đặt
+/// chính sách đóng ban đầu là [ModalDismissPolicy.confirmIfDirty].
 ///
 /// - Header: "Hủy" trái, `card.new.title` / `card.edit.title` giữa,
 ///   "Lưu" phải (body-emphasis, `ink-disabled` khi vô hiệu).
@@ -39,12 +42,16 @@ bool isBlank(String text) => text.trim().isEmpty;
 ///   không toast. S10 chưa đổi gì → đóng sheet, không ghi. Lỗi
 ///   hoặc vượt trần → giữ dữ liệu, inline-message `card.saveFailed`, "Lưu"
 ///   bấm lại được.
+/// - Bản nháp (FR-26): mỗi thay đổi báo cho `VaultSession.updateDraft`, trả
+///   mọi ô về giá trị ban đầu thì `discardDraft`; im lặng. Ghi ra đĩa là việc
+///   của phiên, `dispose()` không đụng tới bản nháp.
 class CardFormSheet extends ConsumerStatefulWidget {
   const CardFormSheet({
     super.key,
     required this.cardId,
     required this.handle,
     this.initial,
+    this.draft,
   });
 
   /// Id của card sắp tạo (`VaultSession.newCardId`) hoặc đang sửa.
@@ -56,15 +63,26 @@ class CardFormSheet extends ConsumerStatefulWidget {
   /// Card đang sửa (S10); `null` = card mới (S9).
   final VaultCard? initial;
 
+  /// Bản nháp đang làm tiếp; `null` = form mở bình thường.
+  final CardDraft? draft;
+
   @override
   ConsumerState<CardFormSheet> createState() => _CardFormSheetState();
 }
 
 class _CardFormSheetState extends ConsumerState<CardFormSheet> {
-  late final _title = TextEditingController(text: widget.initial?.title);
-  late final _username = TextEditingController(text: widget.initial?.username);
-  late final _password = TextEditingController(text: widget.initial?.password);
-  late final _note = TextEditingController(text: widget.initial?.note);
+  late final _title = TextEditingController(
+    text: widget.draft?.title ?? widget.initial?.title,
+  );
+  late final _username = TextEditingController(
+    text: widget.draft?.username ?? widget.initial?.username,
+  );
+  late final _password = TextEditingController(
+    text: widget.draft?.password ?? widget.initial?.password,
+  );
+  late final _note = TextEditingController(
+    text: widget.draft?.note ?? widget.initial?.note,
+  );
   final _usernameFocus = FocusNode();
   final _passwordFocus = FocusNode();
   final _noteFocus = FocusNode();
@@ -97,9 +115,38 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
       !isBlank(_username.text) &&
       !isBlank(_password.text);
 
+  /// Form này đã thay bản nháp của phiên (hoặc mở từ chính nó). Trước đó
+  /// không được đụng tới bản nháp cũ của form khác.
+  late bool _ownsDraft = widget.draft != null;
+
   void _changed() {
     setState(() {});
     _syncPolicy();
+    _reportDraft();
+  }
+
+  void _reportDraft() {
+    // Sheet đã đóng, còn đang chạy chuyển cảnh: phím gõ muộn không được dựng
+    // lại bản nháp vừa bỏ.
+    if (!(ModalRoute.of(context)?.isActive ?? true)) {
+      return;
+    }
+    final session = ref.read(vaultSessionProvider);
+    if (_dirty) {
+      _ownsDraft = true;
+      session.updateDraft(
+        mode: widget.initial == null
+            ? CardDraftMode.create
+            : CardDraftMode.edit,
+        cardId: widget.cardId,
+        title: _title.text,
+        username: _username.text,
+        password: _password.text,
+        note: _note.text,
+      );
+    } else if (_ownsDraft) {
+      unawaited(session.discardDraft());
+    }
   }
 
   void _syncPolicy() {

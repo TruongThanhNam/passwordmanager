@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pak_manager/core/model/card_draft.dart';
 import 'package:pak_manager/core/model/recent_entry.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
 
@@ -86,5 +87,74 @@ void main() {
       const RecentEntry(password: 'K9#mVq2!xLp7wZr', recordedAt: 0),
       isNot(_entry),
     );
+  });
+
+  CardDraft draftOf({
+    CardDraftMode mode = CardDraftMode.edit,
+    String? cardId,
+    String? title,
+    String? username,
+    String? password,
+    String? note,
+    int updatedAt = 7,
+  }) => CardDraft(
+    mode: mode,
+    cardId: cardId ?? _card.id,
+    title: title ?? _card.title,
+    username: username ?? _card.username,
+    password: password ?? _card.password,
+    note: note ?? _card.note,
+    updatedAt: updatedAt,
+  );
+
+  test('ad22_card_draft_to_string_hides_secrets', () {
+    final text = draftOf().toString();
+
+    for (final secret in [
+      _card.title,
+      _card.username,
+      _card.password,
+      _card.note,
+    ]) {
+      expect(text, isNot(contains(secret)));
+    }
+    expect(text, 'CardDraft(edit, cardId: ${_card.id}, updatedAt: 7)');
+  });
+
+  test('ad20_card_draft_equality_covers_every_field', () {
+    expect(draftOf(), draftOf());
+    expect(draftOf().hashCode, draftOf().hashCode);
+    for (final other in [
+      draftOf(mode: CardDraftMode.create),
+      draftOf(cardId: 'x'),
+      draftOf(title: 'x'),
+      draftOf(username: 'x'),
+      draftOf(password: 'x'),
+      draftOf(note: 'x'),
+      draftOf(updatedAt: 8),
+    ]) {
+      expect(other, isNot(draftOf()), reason: '$other');
+    }
+  });
+
+  test('fr26_ad07_redundant_draft_rules', () {
+    const create = CardDraftMode.create;
+    // `create`: thừa khi card đã có, dù nội dung khác.
+    expect(draftOf(mode: create).isRedundantFor(const []), isFalse);
+    expect(
+      draftOf(mode: create, title: 'x').isRedundantFor(const [_card]),
+      isTrue,
+    );
+    // `edit`: thừa khi card không còn hoặc cả bốn field giống hệt.
+    expect(draftOf(title: 'x').isRedundantFor(const []), isTrue);
+    expect(draftOf().isRedundantFor(const [_card]), isTrue);
+    for (final changed in [
+      draftOf(title: 'x'),
+      draftOf(username: 'x'),
+      draftOf(password: 'x'),
+      draftOf(note: 'x'),
+    ]) {
+      expect(changed.isRedundantFor(const [_card]), isFalse);
+    }
   });
 }

@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pak_manager/core/model/card_draft.dart';
 import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/services/session_controller.dart';
 import 'package:pak_manager/services/vault_session.dart';
 
-import '../support/account_fakes.dart' show fakeSession;
+import '../support/account_fakes.dart' show FakeCardStore, fakeSession;
 import '../support/port_fakes.dart';
 
 /// Controller có mọi hook ghi vào [log].
@@ -13,7 +14,8 @@ SessionController _logged(
   List<String> log, {
   Future<void> Function()? flushDraft,
 }) => SessionController(
-  flushDraft: flushDraft ?? () async => log.add('flushDraft'),
+  flushDraft: (_) async =>
+      flushDraft == null ? log.add('flushDraft') : await flushDraft(),
   awaitPendingWrites: () async => log.add('awaitPendingWrites'),
   cancelUnstarted: () async => log.add('cancelUnstarted'),
   clearClipboardIfOurs: () async => log.add('clearClipboard'),
@@ -52,7 +54,7 @@ void main() {
     final release = Completer<void>();
     late VaultSession session;
     final controller = SessionController(
-      flushDraft: () async => log.add('flushDraft'),
+      flushDraft: (_) async => log.add('flushDraft'),
       awaitPendingWrites: () async => log.add('awaitPendingWrites'),
       cancelUnstarted: () async {
         log.add('cancelUnstarted');
@@ -177,6 +179,83 @@ void main() {
 
     expect(log.where((s) => s == 'flushDraft'), hasLength(1));
     expect(controller.epoch, 2);
+  });
+
+  test(
+    'fr26_ad09_default_flush_writes_draft_before_dek_is_destroyed',
+    () async {
+      final dek = FakeSecureKey();
+      final store = FakeCardStore()..draftHold = Completer<void>();
+      final session = fakeSession(dek, store);
+      final controller = SessionController()..enter(session);
+      session.updateDraft(
+        mode: CardDraftMode.create,
+        cardId: session.newCardId()!,
+        title: 'gõ dở',
+        username: '',
+        password: '',
+        note: '',
+      );
+
+      final locking = controller.lock();
+      await pumpEventQueue();
+      expect(store.log, ['draft']);
+      expect(dek.disposed, isFalse);
+
+      store.draftHold!.complete();
+      await locking;
+      expect(store.draftOnDisk!.title, 'gõ dở');
+      expect(dek.disposed, isTrue);
+    },
+  );
+
+  for (final (name, clock) in [
+    ('with_clock', FakeClock(1000)),
+    ('without_clock', null),
+  ]) {
+    test('fr26_background_flushes_pending_draft_$name', () async {
+      final store = FakeCardStore();
+      final session = fakeSession(null, store);
+      final controller = SessionController(
+        clock: clock,
+        timerFactory: FakeTimers().create,
+      )..enter(session);
+      session.updateDraft(
+        mode: CardDraftMode.create,
+        cardId: session.newCardId()!,
+        title: 'gõ dở',
+        username: '',
+        password: '',
+        note: '',
+      );
+
+      controller.enteredBackground();
+      // Chỉ lượt microtask, không chờ timer debounce.
+      await Future<void>.value();
+      expect(store.log, ['draft']);
+      await pumpEventQueue();
+      expect(store.draftOnDisk!.title, 'gõ dở');
+      expect(session.isLocked, isFalse);
+      controller.dispose();
+    });
+  }
+
+  test('fr26_ad09_failed_draft_flush_still_locks', () async {
+    final store = FakeCardStore()..draftOk = false;
+    final session = fakeSession(null, store);
+    final controller = SessionController()..enter(session);
+    session.updateDraft(
+      mode: CardDraftMode.create,
+      cardId: session.newCardId()!,
+      title: 'gõ dở',
+      username: '',
+      password: '',
+      note: '',
+    );
+
+    await controller.lock();
+    expect(session.isLocked, isTrue);
+    expect(store.log, ['draft']);
   });
 
   test('ad09_hook_error_still_locks_and_bumps_epoch', () async {
@@ -372,7 +451,7 @@ void main() {
         final slow = Completer<void>();
         final oldDek = FakeSecureKey();
         final newDek = FakeSecureKey();
-        final c = SessionController(flushDraft: () => slow.future)
+        final c = SessionController(flushDraft: (_) => slow.future)
           ..enter(fakeSession(oldDek));
         var notified = 0;
         c.addListener(() => notified++);

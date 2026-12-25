@@ -464,6 +464,30 @@ abstract class AppLocalizations {
   /// **'Discard'**
   String get discardDiscard;
 
+  /// draft.title: S6 alert-dialog title, shown right after login (before the card list) when an unsaved card draft exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue draft?'**
+  String get draftTitle;
+
+  /// draft.body: S6 alert-dialog body.
+  ///
+  /// In en, this message translates to:
+  /// **'You have an unsaved card.'**
+  String get draftBody;
+
+  /// draft.actions (left): S6 button that deletes the draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard Draft'**
+  String get draftDiscard;
+
+  /// draft.actions (right, bold): S6 button that reopens the card form with the draft.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get draftContinue;
+
   /// copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button).
   ///
   /// In en, this message translates to:

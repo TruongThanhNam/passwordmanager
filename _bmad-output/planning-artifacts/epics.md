@@ -173,8 +173,8 @@ TC-6: Không có lần mất dữ liệu nào do lỗi của app (hỏng file, i
 
 - Mọi file app nằm dưới `ApplicationSupport/pak/` (`vault/`, `guard`, `settings`, `tmp/`). Ngoài vault chỉ ghi `guard`, `settings`, `pak/tmp/` (AD-11, AD-13).
 - Ghi nguyên tử qua `core/io/AtomicFileWriter`: ghi `<tên>.tmp` cùng thư mục → fsync file → rename đè → `fsyncDirectory`; không bao giờ tạo thư mục cha; khởi động xóa mọi `*.tmp` sót. Mỗi thao tác nghiệp vụ commit đúng một file; bước dọn dẹp idempotent (AD-7).
-- Tạo tài khoản: dọn `vault/` → tạo thư mục → ghi `cards`, `recent` rỗng → ghi `header` cuối cùng (điểm commit). Lưu card: upsert theo `draft.cardId` vào `cards`, rồi xóa `draft`. Lúc mở khóa bỏ bản nháp không hỏi nếu `mode=create` mà `cardId` đã có, hoặc `mode=edit` mà `cardId` không còn (AD-7).
-- Schema v1 là hợp đồng, mỗi file một codec trong `lib/core/format/` (`header_codec`, `vault_file_codec`, `export_codec`, `settings_codec`, `guard_codec`); không nơi nào khác `jsonEncode`/`jsonDecode` hay ghép byte cho các file này. Số nguyên little-endian, thời gian UTC epoch ms, id UUIDv4 chữ thường, mọi key bắt buộc, JSON UTF-8. Thiếu key/sai kiểu/`v` lạ → `corrupt` (trừ settings, guard). Layout byte và JSON của `header`, `cards`, `recent`, `draft`, export, payload export, `settings`, `guard` theo bảng AD-20. Golden test cho `header`, `settings`, `guard` (AD-20).
+- Tạo tài khoản: dọn `vault/` → tạo thư mục → ghi `cards`, `recent` rỗng → ghi `header` cuối cùng (điểm commit). Lưu card: ghi bản nháp còn chờ (nếu có), upsert theo `draft.cardId` vào `cards`, rồi xóa `draft`. Lúc mở khóa bỏ bản nháp không hỏi nếu `mode=create` mà `cardId` đã có, hoặc `mode=edit` mà `cardId` không còn hay nội dung giống hệt card (AD-7).
+- Schema v1 là hợp đồng, mỗi file một codec trong `lib/core/format/` (`header_codec`, `vault_file_codec`, `export_codec`, `settings_codec`, `guard_codec`); không nơi nào khác `jsonEncode`/`jsonDecode` hay ghép byte cho các file này. Số nguyên little-endian, thời gian UTC epoch ms, id UUIDv4 chữ thường, mọi key bắt buộc, JSON UTF-8. Thiếu key/sai kiểu/`v` lạ → `corrupt` (trừ settings, guard, và `draft`: bỏ qua bản nháp, vẫn mở khóa). Layout byte và JSON của `header`, `cards`, `recent`, `draft`, export, payload export, `settings`, `guard` theo bảng AD-20. Golden test cho `header`, `settings`, `guard` (AD-20).
 - Định dạng file export (`PAKX`) là hợp đồng vĩnh viễn: một codec duy nhất `core/format/export/`. Thứ tự import: file > 8 MiB / sai magic/version / tham số ngoài khoảng → "File không hợp lệ" → KDF → AEAD lỗi = sai mật khẩu export → payload đúng schema, ≤ 10 000 card, title/username/password không rỗng, mỗi chuỗi ≤ 64 KiB, `createdAt` ≥ 0 (một card sai từ chối cả file) → `VaultSession.stageImport()` → xác nhận = một lần ghi `cards`, cấp id mới, giữ `createdAt`. Phiên bản đã phát hành không bao giờ bị sửa; mỗi phiên bản có fixture `test/fixtures/export/v<N>.pakx` sinh từ bảng AD-20 bằng script trong `tool/` (AD-10).
 - Vault có phiên bản và migration: giữ reader cho mọi phiên bản đã phát hành; migration chạy ngay sau mở khóa, ghi từng file qua `AtomicFileWriter`, `header` cuối, idempotent; vault mới hơn app → `corrupt`; fixture `test/fixtures/vault/v<N>/` (AD-25).
 - `SettingsStore` là chủ duy nhất của `settings`: một bản trong RAM làm nguồn sự thật, ghi snapshot qua hàng đợi tuần tự, gom thay đổi 300 ms; trường thiếu/sai dùng mặc định riêng; file không đọc được dùng toàn bộ mặc định, không chặn Login; nạp trước frame đầu tiên (AD-13).
@@ -274,7 +274,7 @@ UX-DR40: Đổi Ngôn ngữ / Giao diện có hiệu lực ngay, không cần kh
 UX-DR41: Ký tự không ASCII ở ô mật khẩu chính/export (S2, S3, S20, S21, S22, S25): không chặn phím, không tự xóa ký tự (giữ cho bộ gõ Telex/VNI); ngay khi ô chứa ký tự không ASCII thì hiện `pw.nonAscii` và vô hiệu nút chính; xóa ký tự đó thì thông báo ẩn.
 UX-DR42: Trạng thái S3: idle (dòng `login.attempts` luôn hiện); đang kiểm tra (spinner trên nút, ô và nút khóa); sai lần 1–4 (`login.wrong`, ô giữ nguyên nội dung); đang chờ 5–9 (ô + nút vô hiệu, `login.lockout` đếm ngược từng giây, "Xóa & Tạo tài khoản mới" vẫn bấm được, hết giờ về idle); lần thứ 10 (không dialog, S5 → S1); dữ liệu hỏng (`login.corrupt`, không giảm số lần).
 UX-DR43: Khóa (Tự khóa / hết phiên / Khóa Vault) gỡ toàn bộ sheet và dialog, về S3, không thông báo lý do; khóa khi đang ghi (S20, S22, S26) hoàn tất/hoàn tác với activity-indicator rồi mới về S3; khóa khi chưa ghi (S21, S24, S25) hủy thao tác.
-UX-DR44: Bản nháp: tự lưu im lặng, không chỉ báo; sau đăng nhập nếu có bản nháp thì hiện S6 "Tiếp tục bản nháp?" trước danh sách (nền: khung S7 chưa hiện danh sách); "Tiếp tục" mở S9 hoặc S10 đúng loại với dữ liệu nháp (không khôi phục sheet tạo mật khẩu); "Bỏ bản nháp" hủy. Bấm FAB khi đã có bản nháp thì bản nháp cũ bị thay.
+UX-DR44: Bản nháp: tự lưu im lặng, không chỉ báo; sau đăng nhập nếu có bản nháp thì hiện S6 "Tiếp tục bản nháp?" trước danh sách (nền: khung S7 chưa hiện danh sách); "Tiếp tục" mở S9 hoặc S10 đúng loại với dữ liệu nháp (không khôi phục sheet tạo mật khẩu); "Bỏ bản nháp" hủy. Mở form khác khi đã có bản nháp thì bản nháp cũ bị thay ở thay đổi đầu tiên trong form đó.
 UX-DR45: Form card: "Lưu" vô hiệu khi thiếu Tiêu đề/Tên đăng nhập/Mật khẩu (placeholder `card.required` ở 3 ô bắt buộc); vuốt xuống/"Hủy" khi chưa thay đổi → đóng ngay; khi có thay đổi → không đóng, hiện S12 "Bỏ thay đổi?" ("Bỏ thay đổi" hủy bản nháp). Lưu → đóng sheet, không toast. Ô Mật khẩu và Ghi chú dán được nhưng tắt Copy/Cut/kéo thả ra ngoài.
 UX-DR46: Tìm kiếm: từ khóa giữ khi chuyển tab / chuyển app, bị xóa khi khóa; card vừa lưu (S9, S10) không khớp từ khóa thì xóa từ khóa và hiện cả danh sách, khớp thì giữ; không có kết quả → `empty.search` thay danh sách, giữ từ khóa và nút x; chưa có card → `empty.cards`, search-bar và FAB vẫn hiện.
 UX-DR47: Copy ở mọi nơi → toast "Đã copy" (không thông báo khi clipboard bị xóa); Recent: mục quá 72 giờ biến mất ngay nếu sheet đang mở (timer cho mục sắp hết hạn), hoặc ở lần mở sau; không vuốt-để-xóa; xác nhận "Xóa hết" → danh sách chuyển sang trạng thái trống.
@@ -1297,9 +1297,13 @@ So that tôi không mất card đang tạo dở khi phải rời app vài phút 
 **And** "Tiếp tục" mở S9 hoặc S10 đúng loại với dữ liệu nháp (không khôi phục sheet tạo mật khẩu); "Bỏ bản nháp" xóa bản nháp
 **And** Back trên Android đóng S6 và giữ bản nháp để hỏi lại ở lần đăng nhập sau
 
-**Given** bản nháp `mode=create` mà `cardId` đã có trong `cards`, hoặc `mode=edit` mà `cardId` không còn trong `cards`
+**Given** bản nháp `mode=create` mà `cardId` đã có trong `cards`, hoặc `mode=edit` mà `cardId` không còn trong `cards` hay nội dung giống hệt card đó
 **When** mở khóa
 **Then** bản nháp bị bỏ không hỏi (không hiện S6)
+
+**Given** file `draft` không giải mã được, vượt trần kích thước hoặc có `v` lạ
+**When** đăng nhập đúng mật khẩu
+**Then** vào vault bình thường, không hỏi S6, không báo dữ liệu hỏng; file để nguyên tới khi bản nháp mới ghi đè (người dùng, 2026-12-25; ngoại lệ của AD-20)
 
 **Given** form có bản nháp
 **When** bấm "Lưu"
@@ -1310,8 +1314,8 @@ So that tôi không mất card đang tạo dở khi phải rời app vài phút 
 **Then** bản nháp bị hủy
 
 **Given** đã có bản nháp
-**When** người dùng bấm fab-new-card mở form mới
-**Then** bản nháp cũ bị thay bằng bản nháp của form mới
+**When** người dùng mở form card khác (fab-new-card hoặc "Sửa") và thay đổi field đầu tiên
+**Then** bản nháp cũ bị thay bằng bản nháp của form mới; đóng form khi chưa đổi gì thì bản nháp cũ còn (người dùng, 2026-12-25)
 
 ## Epic 4: Tạo mật khẩu mạnh và Recent
 

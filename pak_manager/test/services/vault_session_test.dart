@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pak_manager/core/model/card_draft.dart';
 import 'package:pak_manager/core/model/recent_entry.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:pak_manager/services/vault_session.dart';
@@ -525,6 +526,327 @@ void main() {
       expect(changes, 0);
     });
   });
+
+  group('bản nháp (story 3.6)', () {
+    const id = 'dddddddd-0000-4000-8000-000000000000';
+    const other = 'eeeeeeee-0000-4000-8000-000000000000';
+
+    VaultSession open(
+      CardStorePort? store, {
+      List<VaultCard> cards = const [],
+      CardDraft? draft,
+    }) => VaultSession(
+      dek: FakeSecureKey(),
+      cards: cards,
+      recent: const [],
+      cardStore: store,
+      draft: draft,
+    );
+
+    void type(VaultSession session, String title, {String cardId = id}) =>
+        session.updateDraft(
+          mode: CardDraftMode.create,
+          cardId: cardId,
+          title: title,
+          username: 'u',
+          password: 'Fake-Draft',
+          note: '',
+        );
+
+    Future<CardSaveResult> save(VaultSession session, String title) async =>
+        switch (await session.upsertCard(
+          id: id,
+          title: title,
+          username: 'u',
+          password: 'Fake-Draft',
+          note: '',
+        )) {
+          SessionOk(:final value) => value,
+          SessionLocked() => fail('đã khóa'),
+        };
+
+    CardDraft? draftOf(VaultSession session) =>
+        (session.readDraft() as SessionOk<CardDraft?>).value;
+
+    testWidgets('fr26_ad03_continuous_typing_still_writes_within_500_ms', (
+      tester,
+    ) async {
+      final store = FakeCardStore(now: 77);
+      final session = open(store);
+      // Gõ mỗi 50 ms trong 3 giây: hạn ghi không bị lùi.
+      for (var i = 1; i <= 60; i++) {
+        type(session, 'x' * i);
+        await tester.pump(const Duration(milliseconds: 50));
+        if (i >= 10) {
+          // Mọi thứ đã gõ từ 500 ms trước đã ở trên đĩa.
+          expect(store.draftOnDisk!.title.length, greaterThanOrEqualTo(i - 9));
+        }
+      }
+      // Gộp: ít lần ghi hơn nhiều so với số lần gõ.
+      expect(store.log.length, lessThanOrEqualTo(10));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(store.draftOnDisk!.title, 'x' * 60);
+      expect(store.draftOnDisk!.updatedAt, 77);
+      expect(store.draftOnDisk, draftOf(session));
+      final writes = store.log.length;
+      await tester.pump(const Duration(seconds: 5));
+      expect(store.log, hasLength(writes));
+      session.lock();
+    });
+
+    testWidgets('fr26_change_during_write_is_written_afterwards', (
+      tester,
+    ) async {
+      final store = FakeCardStore()..draftHold = Completer<void>();
+      final session = open(store);
+      type(session, 'a');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(store.log, ['draft']);
+      type(session, 'ab');
+      store.draftHold!.complete();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(store.log, ['draft', 'draft']);
+      expect(store.draftOnDisk!.title, 'ab');
+      session.lock();
+    });
+
+    test('fr26_ad09_flush_writes_pending_change_once', () async {
+      final store = FakeCardStore();
+      final session = open(store);
+      type(session, 'cuối');
+
+      await session.flushDraft();
+      expect(store.draftOnDisk!.title, 'cuối');
+      await session.flushDraft();
+      expect(store.log, ['draft']);
+      session.lock();
+    });
+
+    test('fr26_flush_picks_up_change_made_during_write', () async {
+      final store = FakeCardStore()..draftHold = Completer<void>();
+      final session = open(store);
+      type(session, 'a');
+      final flushing = session.flushDraft();
+      await pumpEventQueue();
+      type(session, 'ab');
+      store.draftHold!.complete();
+      await flushing;
+      expect(store.draftOnDisk!.title, 'ab');
+      session.lock();
+    });
+
+    testWidgets('fr26_write_failure_is_silent_and_retried', (tester) async {
+      final store = FakeCardStore()..draftOk = false;
+      final session = open(store);
+      type(session, 'a');
+      await tester.pump(const Duration(seconds: 2));
+      expect(store.log, ['draft']);
+      type(session, 'ab');
+      await tester.pump(const Duration(seconds: 2));
+      expect(store.log, ['draft', 'draft']);
+      // Khóa: thử lại đúng một lần rồi thôi.
+      unawaited(session.flushDraft());
+      await tester.pump();
+      expect(store.log, hasLength(3));
+      store.draftOk = true;
+      unawaited(session.flushDraft());
+      await tester.pump();
+      expect(store.draftOnDisk!.title, 'ab');
+      session.lock();
+    });
+
+    testWidgets('fr26_discard_deletes_and_cancels_pending_write', (
+      tester,
+    ) async {
+      final store = FakeCardStore();
+      final session = open(store);
+      type(session, 'a');
+      unawaited(session.discardDraft());
+      await tester.pump(const Duration(seconds: 1));
+      expect(store.log, ['draft:delete']);
+      expect(draftOf(session), isNull);
+      // Không còn gì để bỏ: không I/O.
+      unawaited(session.discardDraft());
+      await tester.pump(const Duration(seconds: 1));
+      expect(store.log, hasLength(1));
+      session.lock();
+    });
+
+    test('fr26_failed_discard_is_retried_by_flush', () async {
+      final store = FakeCardStore()..draftOk = false;
+      final session = open(store);
+      type(session, 'a');
+      await session.discardDraft();
+      store.draftOk = true;
+      await session.flushDraft();
+      expect(store.log, ['draft:delete', 'draft:delete']);
+      session.lock();
+    });
+
+    test('fr26_ad07_save_writes_cards_then_deletes_draft', () async {
+      final store = FakeCardStore();
+      final session = open(store);
+      type(session, 'a');
+
+      expect(await save(session, 'a'), isA<CardSaved>());
+
+      // Bản nháp còn chờ được ghi trước `cards`: app chết trước bước xóa thì
+      // bản nháp trên đĩa giống hệt card.
+      expect(store.log, ['draft', 'cards', 'draft:delete']);
+      expect(store.draftOnDisk, isNull);
+      expect(draftOf(session), isNull);
+      session.lock();
+    });
+
+    test(
+      'fr26_ad07_crash_before_draft_delete_leaves_redundant_draft',
+      () async {
+        for (final mode in CardDraftMode.values) {
+          final store = FakeCardStore();
+          final session = open(
+            store,
+            cards: [
+              if (mode == CardDraftMode.edit)
+                const VaultCard(
+                  id: id,
+                  title: 'cũ',
+                  username: 'u',
+                  password: 'p',
+                  note: '',
+                  createdAt: 1,
+                ),
+            ],
+          );
+          void change(String title) => session.updateDraft(
+            mode: mode,
+            cardId: id,
+            title: title,
+            username: 'u',
+            password: 'Fake-Draft',
+            note: '',
+          );
+          change('gõ dở');
+          await session.flushDraft();
+          change('mới');
+          store.hold = Completer<void>();
+          final saving = save(session, 'mới');
+          await pumpEventQueue();
+          // Trạng thái đĩa nếu app chết ngay sau khi `cards` commit.
+          expect(
+            store.draftOnDisk!.isRedundantFor(store.writes.single),
+            isTrue,
+            reason: mode.name,
+          );
+          store.hold!.complete();
+          await saving;
+          session.lock();
+        }
+      },
+    );
+
+    test('fr26_failed_draft_delete_is_still_saved', () async {
+      final store = FakeCardStore()..draftOk = false;
+      final session = open(store);
+      type(session, 'a');
+      expect(await save(session, 'a'), isA<CardSaved>());
+      store.draftOk = true;
+      await session.flushDraft();
+      expect(store.log.last, 'draft:delete');
+      session.lock();
+    });
+
+    test('fr26_failed_save_keeps_draft', () async {
+      final store = FakeCardStore()..result = const CardWriteFailure();
+      final session = open(store);
+      type(session, 'a');
+      expect(await save(session, 'a'), isA<CardSaveFailed>());
+      expect(store.draftOnDisk!.title, 'a');
+      expect(draftOf(session)!.title, 'a');
+      session.lock();
+    });
+
+    for (final draftOk in [true, false]) {
+      test('fr25_fr26_delete_drops_draft_of_same_card_ok_$draftOk', () async {
+        final store = FakeCardStore();
+        final session = open(store);
+        await save(session, 'a');
+        type(session, 'ab');
+        await session.flushDraft();
+        store.log.clear();
+        store.draftOk = draftOk;
+
+        final result = await session.deleteCard(id);
+
+        expect((result as SessionOk).value, isA<CardDeleted>());
+        expect(store.log, ['cards', 'draft:delete']);
+        expect(draftOf(session), isNull);
+        expect(store.draftOnDisk, draftOk ? isNull : isNotNull);
+        session.lock();
+      });
+    }
+
+    test('fr25_fr26_delete_keeps_draft_of_another_card', () async {
+      final store = FakeCardStore();
+      final session = open(store);
+      await save(session, 'a');
+      type(session, 'b', cardId: other);
+      await session.flushDraft();
+      store.log.clear();
+      await session.deleteCard(id);
+      expect(store.log, ['cards']);
+      expect(draftOf(session)!.cardId, other);
+      expect(store.draftOnDisk!.cardId, other);
+      session.lock();
+    });
+
+    test('fr26_ad09_flush_is_bounded_while_typing_continues', () async {
+      final store = _TypingStore();
+      final session = open(store);
+      store.onWrite = (n) => type(session, 'x' * (n + 1));
+      type(session, 'x');
+      await session.flushDraft();
+      expect(store.draftWrites, 3);
+      session.lock();
+    });
+
+    test('fr26_saving_another_card_keeps_draft', () async {
+      final store = FakeCardStore();
+      final session = open(store);
+      type(session, 'a', cardId: other);
+      await session.flushDraft();
+      await save(session, 'b');
+      expect(store.log, ['draft', 'cards']);
+      expect(draftOf(session)!.cardId, other);
+      session.lock();
+    });
+
+    testWidgets('fr26_ad22_locked_session_has_no_draft_and_no_io', (
+      tester,
+    ) async {
+      final store = FakeCardStore();
+      final session = open(store);
+      type(session, 'a');
+      session.lock();
+      type(session, 'b');
+      unawaited(session.discardDraft());
+      unawaited(session.flushDraft());
+      await tester.pump(const Duration(seconds: 1));
+      expect(session.readDraft(), isA<SessionLocked<CardDraft?>>());
+      expect(store.log, isEmpty);
+      // Timer còn treo thì `testWidgets` báo lỗi.
+    });
+
+    test('fr26_throwing_or_missing_store_never_throws', () async {
+      for (final store in [_ThrowingStore(), null]) {
+        final session = open(store);
+        type(session, 'a');
+        await session.flushDraft();
+        await session.discardDraft();
+        await session.flushDraft();
+        session.lock();
+      }
+    });
+  });
 }
 
 /// `CardStorePort` mà `write` ném.
@@ -538,4 +860,40 @@ final class _ThrowingStore implements CardStorePort {
   @override
   Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek) =>
       throw StateError('ghi giả lỗi');
+
+  @override
+  Future<bool> writeDraft(CardDraft draft, SecureKey dek) =>
+      throw StateError('ghi nháp giả lỗi');
+
+  @override
+  Future<bool> deleteDraft() => throw StateError('xóa nháp giả lỗi');
+}
+
+/// Người dùng gõ tiếp trong mỗi lần ghi bản nháp; tự dừng sau 10 lần để
+/// vòng lặp không giới hạn làm test fail chứ không treo.
+final class _TypingStore implements CardStorePort {
+  int draftWrites = 0;
+  late void Function(int writes) onWrite;
+
+  @override
+  String newId() => '22222222-2222-4222-8222-222222222222';
+
+  @override
+  int nowUtcMs() => 1;
+
+  @override
+  Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek) async =>
+      const CardWriteSuccess();
+
+  @override
+  Future<bool> writeDraft(CardDraft draft, SecureKey dek) async {
+    draftWrites++;
+    if (draftWrites < 10) {
+      onWrite(draftWrites);
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> deleteDraft() async => true;
 }

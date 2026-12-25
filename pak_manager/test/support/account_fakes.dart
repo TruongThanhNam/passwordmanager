@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pak_manager/core/model/card_draft.dart';
 import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:pak_manager/core/policy/password_policy.dart';
@@ -29,16 +30,19 @@ VaultSession fakeSession([
   FakeSecureKey? dek,
   FakeCardStore? cardStore,
   List<VaultCard> cards = const [],
+  CardDraft? draft,
 ]) => VaultSession(
   dek: dek ?? FakeSecureKey(),
   cards: cards,
   recent: const [],
   cardStore: cardStore,
+  draft: draft,
 );
 
 /// `CardStorePort` giả: id UUIDv4 tất định, đồng hồ UTC đặt tay, ghi lại
 /// từng lần `write`. Kết quả ghi lấy từ [result]; [hold] khác `null` thì
-/// `write` treo tới khi test hoàn tất nó.
+/// `write` treo tới khi test hoàn tất nó. [draftOnDisk] là nội dung `draft`
+/// "trên đĩa"; [draftOk] và [draftHold] điều khiển lần ghi/xóa bản nháp.
 final class FakeCardStore implements CardStorePort {
   FakeCardStore({this.now = 1762300800000});
 
@@ -54,6 +58,18 @@ final class FakeCardStore implements CardStorePort {
   /// Danh sách card của từng lần `write`, theo thứ tự.
   final List<List<VaultCard>> writes = [];
 
+  /// Bản nháp "trên đĩa"; test đặt tay khi phiên mở ra đã có bản nháp.
+  CardDraft? draftOnDisk;
+
+  /// Kết quả của lần ghi/xóa bản nháp kế tiếp (và các lần sau).
+  bool draftOk = true;
+
+  /// Khác `null` thì ghi/xóa bản nháp chờ nó xong mới trả.
+  Completer<void>? draftHold;
+
+  /// Mọi lần chạm đĩa theo thứ tự: `cards`, `draft`, `draft:delete`.
+  final List<String> log = [];
+
   int _ids = 0;
 
   @override
@@ -68,11 +84,28 @@ final class FakeCardStore implements CardStorePort {
   @override
   Future<CardWriteResult> write(List<VaultCard> cards, SecureKey dek) async {
     writes.add(cards);
+    log.add('cards');
     final gate = hold;
     if (gate != null) {
       await gate.future;
     }
     return result;
+  }
+
+  @override
+  Future<bool> writeDraft(CardDraft draft, SecureKey dek) =>
+      _changeDraft('draft', draft);
+
+  @override
+  Future<bool> deleteDraft() => _changeDraft('draft:delete', null);
+
+  Future<bool> _changeDraft(String entry, CardDraft? next) async {
+    log.add(entry);
+    await draftHold?.future;
+    if (draftOk) {
+      draftOnDisk = next;
+    }
+    return draftOk;
   }
 }
 

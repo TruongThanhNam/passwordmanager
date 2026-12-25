@@ -216,6 +216,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discardDiscard => 'Discard';
 
   @override
+  String get draftTitle => 'Continue draft?';
+
+  @override
+  String get draftBody => 'You have an unsaved card.';
+
+  @override
+  String get draftDiscard => 'Discard Draft';
+
+  @override
+  String get draftContinue => 'Continue';
+
+  @override
   String get copy => 'Copy';
 
   @override

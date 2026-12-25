@@ -274,6 +274,22 @@
   "@discardDiscard": {
     "description": "discard.actions (right): S12 button that closes the card form without saving."
   },
+  "draftTitle": "Continue draft?",
+  "@draftTitle": {
+    "description": "draft.title: S6 alert-dialog title, shown right after login (before the card list) when an unsaved card draft exists."
+  },
+  "draftBody": "You have an unsaved card.",
+  "@draftBody": {
+    "description": "draft.body: S6 alert-dialog body."
+  },
+  "draftDiscard": "Discard Draft",
+  "@draftDiscard": {
+    "description": "draft.actions (left): S6 button that deletes the draft."
+  },
+  "draftContinue": "Continue",
+  "@draftContinue": {
+    "description": "draft.actions (right, bold): S6 button that reopens the card form with the draft."
+  },
   "copy": "Copy",
   "@copy": {
     "description": "copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button)."

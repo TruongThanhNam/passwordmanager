@@ -1,5 +1,5 @@
-// Sinh fixture golden `test/fixtures/vault/v1/{header,cards,recent,README.md}`
-// theo AD-20, tất định (cùng đầu vào → cùng byte).
+// Sinh fixture golden `test/fixtures/vault/v1/{header,cards,recent,draft,
+// README.md}` theo AD-20, tất định (cùng đầu vào → cùng byte).
 //
 // Cố ý không import `lib/` của app: script tự ghép byte theo đặc tả để golden
 // test bắt được lỗi của codec trong app. Chỉ dùng dữ liệu giả.
@@ -30,6 +30,7 @@ final _salt = _seq(0x20, 16);
 final _wrapNonce = _seq(0x40, 24);
 final _cardsNonce = _seq(0x60, 24);
 final _recentNonce = _seq(0x80, 24);
+final _draftNonce = _seq(0xA0, 24);
 
 final _cardsJson = <String, Object?>{
   'v': 1,
@@ -61,6 +62,17 @@ final _recentJson = <String, Object?>{
       'recordedAt': 1762390800000,
     },
   ],
+};
+
+final _draftJson = <String, Object?>{
+  'v': 1,
+  'mode': 'edit',
+  'cardId': 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+  'title': 'Ngân hàng giả (đang sửa)',
+  'username': 'nguyen.van.a',
+  'password': '',
+  'note': 'Bản nháp giả, còn thiếu mật khẩu.',
+  'updatedAt': 1762394400000,
 };
 
 Future<void> main() async {
@@ -134,11 +146,13 @@ Future<void> main() async {
       .writeAsBytesSync(seal(_cardsJson, _cardsNonce, 'cards'));
   File('${dir.path}/recent')
       .writeAsBytesSync(seal(_recentJson, _recentNonce, 'recent'));
+  File('${dir.path}/draft')
+      .writeAsBytesSync(seal(_draftJson, _draftNonce, 'draft'));
   File('${dir.path}/README.md').writeAsBytesSync(utf8.encode(_readme()));
 
   kek.dispose();
   dek.dispose();
-  stdout.writeln('Đã sinh $_outDir/{header,cards,recent,README.md}');
+  stdout.writeln('Đã sinh $_outDir/{header,cards,recent,draft,README.md}');
 }
 
 String _hex(List<int> bytes) =>
@@ -165,6 +179,7 @@ Script không import `lib/` của app; nó tự ghép byte theo AD-20 để gold
 | wrapNonce (header) | `${_hex(_wrapNonce)}` |
 | nonce `cards` | `${_hex(_cardsNonce)}` |
 | nonce `recent` | `${_hex(_recentNonce)}` |
+| nonce `draft` | `${_hex(_draftNonce)}` |
 
 ## Bản rõ
 
@@ -180,10 +195,16 @@ ${jsonEncode(_cardsJson)}
 ${jsonEncode(_recentJson)}
 ```
 
+`draft` (AD `PAK-VAULT/draft/v1`):
+
+```json
+${jsonEncode(_draftJson)}
+```
+
 ## File
 
 - `header`: 155 byte, layout AD-20 little-endian; AD bọc DEK = byte [0,35);
   `kcv` = BLAKE2b-16 khóa KEK trên `PAK-KCV-v1`; `checksum` = BLAKE2b-256 trên
   [0,123).
-- `cards`, `recent`: `nonce[24] ‖ ciphertext‖tag`, XChaCha20-Poly1305 bằng DEK.
+- `cards`, `recent`, `draft`: `nonce[24] ‖ ciphertext‖tag`, XChaCha20-Poly1305 bằng DEK.
 ''';
