@@ -4,6 +4,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/model/vault_card.dart';
+import '../../core/search/normalize.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/clipboard_service.dart';
 import '../../services/vault_session.dart';
@@ -16,13 +17,17 @@ import '../shared/theme/pak_spacing.dart';
 import '../shared/theme/pak_text_styles.dart';
 import '../shared/toast_host.dart';
 import 'card_form_sheet.dart';
+import 'card_search_bar.dart';
 import 'card_tile.dart';
 
-/// Khoảng từ đỉnh vùng nội dung (dưới nav-bar) tới card đầu.
+/// Khoảng từ đáy dải nav-bar + search-bar tới card đầu.
 const double cardsListTop = PakSpacing.s4;
 
 /// Lề ngang của empty-state.
 const double cardsEmptyInset = PakSpacing.s6;
+
+/// Số dòng tối đa của empty-state: từ khóa dài không tràn khỏi vùng nội dung.
+const int cardsEmptyMaxLines = 6;
 
 /// Cỡ dấu "+" của fab-new-card.
 const double cardsFabGlyph = 26;
@@ -33,13 +38,19 @@ const double cardsFabStroke = 3;
 /// Vị trí tab Quản lý mật khẩu trong khung 3 tab (`HomeShell`).
 const int cardsTabIndex = 0;
 
-/// S7 — tab Quản lý mật khẩu (FR-17, FR-18, FR-20, FR-21): nav-bar
-/// `tab.cards`; danh sách credential-card theo thứ tự của `VaultSession`
-/// (`createdAt` giảm dần, hòa theo id) hoặc empty-state `empty.cards` căn
-/// giữa; fab-new-card tròn teal góc dưới phải luôn nổi trên danh sách.
+/// S7 — tab Quản lý mật khẩu (FR-17–FR-21): nav-bar `tab.cards` và search-bar
+/// chung dải nền `surface-base`; danh sách credential-card theo thứ tự của
+/// `VaultSession` (`createdAt` giảm dần, hòa theo id) hoặc empty-state
+/// `empty.cards` căn giữa; fab-new-card tròn teal góc dưới phải luôn nổi trên
+/// danh sách.
 ///
 /// Chỉ đọc card qua `vaultSessionProvider` và dựng lại khi
-/// `VaultSession.cardsChanged` phát. Search-bar thuộc story 3.4.
+/// `VaultSession.cardsChanged` phát.
+///
+/// Tìm kiếm (FR-19): lọc theo tiêu đề ở mỗi lần gõ, trên danh sách trong RAM,
+/// giữ thứ tự; không khớp thì hiện `empty.search`. Từ khóa thuộc phạm vi
+/// phiên: tab card sống offstage nên đổi tab hay chuyển app vẫn giữ, khóa thì
+/// mất cùng cây UI.
 ///
 /// Copy (FR-64, FR-65) ghi qua `clipboardServiceProvider`; [Copied] thì hiện
 /// toast `toast.copied` qua `toastProvider`, [CopyFailed] thì im lặng.
@@ -71,6 +82,9 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
   /// Id các card đang mở rộng Ghi chú.
   final Set<String> _expandedNotes = {};
 
+  /// Từ khóa tìm kiếm (bản rõ, AD-22): chỉ nằm trong State này.
+  final TextEditingController _search = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +109,9 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
   void dispose() {
     widget.tabs.removeListener(_onTabChanged);
     unawaited(_changes?.cancel());
+    _search
+      ..clear()
+      ..dispose();
     super.dispose();
   }
 
@@ -127,6 +144,15 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
         ids.add(id);
       }
     });
+  }
+
+  /// Lọc lại; kết quả mới luôn xem từ đầu danh sách.
+  void _onSearchChanged(String _) {
+    final scroll = PrimaryScrollController.maybeOf(context);
+    if (scroll != null && scroll.hasClients) {
+      scroll.jumpTo(0);
+    }
+    setState(() {});
   }
 
   Future<void> _copy(String value) async {
@@ -172,61 +198,84 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
       SessionOk(:final value) => value,
       SessionLocked() => const <VaultCard>[],
     };
-    final background = CupertinoDynamicColor.resolve(
-      PakColors.surfaceGrouped,
-      context,
-    );
+    final query = _search.text.trim();
+    final matches = titleMatcher(query);
+    final visible = [
+      for (final card in cards)
+        if (matches(card.title)) card,
+    ];
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return CupertinoPageScaffold(
-      backgroundColor: background,
+      backgroundColor: CupertinoDynamicColor.resolve(
+        PakColors.surfaceGrouped,
+        context,
+      ),
       navigationBar: CupertinoNavigationBar(
         middle: Text(l10n.tabCards),
-        backgroundColor: background,
+        backgroundColor: CupertinoDynamicColor.resolve(
+          PakColors.surfaceBase,
+          context,
+        ),
         border: null,
         automaticallyImplyLeading: false,
         automaticBackgroundVisibility: false,
       ),
-      child: Stack(
+      child: Column(
         children: [
-          Positioned.fill(
-            child: cards.isEmpty
-                ? const _EmptyCards()
-                : ContentColumn(
-                    child: ListView.separated(
-                      key: const ValueKey('cards.list'),
-                      padding: const EdgeInsets.fromLTRB(
-                        PakSpacing.margin,
-                        cardsListTop,
-                        PakSpacing.margin,
-                        // Card cuối không nằm dưới FAB.
-                        PakSpacing.fabSize + 2 * PakSpacing.margin,
-                      ),
-                      itemCount: cards.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: PakSpacing.cardGap),
-                      itemBuilder: (context, index) {
-                        final card = cards[index];
-                        final id = card.id;
-                        return CardTile(
-                          key: ValueKey<String>(id),
-                          card: card,
-                          revealed: _revealed.contains(id),
-                          noteExpanded: _expandedNotes.contains(id),
-                          onToggleReveal: () => _toggle(_revealed, id),
-                          onToggleNote: () => _toggle(_expandedNotes, id),
-                          onCopyUsername: () => unawaited(_copy(card.username)),
-                          onCopyPassword: () => unawaited(_copy(card.password)),
-                        );
-                      },
-                    ),
+          CardSearchBar(controller: _search, onChanged: _onSearchChanged),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: visible.isEmpty
+                      ? _EmptyState(
+                          cards.isEmpty
+                              ? l10n.emptyCards
+                              : l10n.emptySearch(query),
+                        )
+                      : ContentColumn(
+                          child: ListView.separated(
+                            key: const ValueKey('cards.list'),
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: const EdgeInsets.fromLTRB(
+                              PakSpacing.margin,
+                              cardsListTop,
+                              PakSpacing.margin,
+                              // Card cuối không nằm dưới FAB.
+                              PakSpacing.fabSize + 2 * PakSpacing.margin,
+                            ),
+                            itemCount: visible.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: PakSpacing.cardGap),
+                            itemBuilder: (context, index) {
+                              final card = visible[index];
+                              final id = card.id;
+                              return CardTile(
+                                key: ValueKey<String>(id),
+                                card: card,
+                                revealed: _revealed.contains(id),
+                                noteExpanded: _expandedNotes.contains(id),
+                                onToggleReveal: () => _toggle(_revealed, id),
+                                onToggleNote: () => _toggle(_expandedNotes, id),
+                                onCopyUsername: () =>
+                                    unawaited(_copy(card.username)),
+                                onCopyPassword: () =>
+                                    unawaited(_copy(card.password)),
+                              );
+                            },
+                          ),
+                        ),
+                ),
+                Positioned(
+                  right: PakSpacing.margin,
+                  bottom: PakSpacing.margin + bottomInset,
+                  child: NewCardButton(
+                    label: l10n.cardNewTitle,
+                    onPressed: () => unawaited(_openNewCard()),
                   ),
-          ),
-          Positioned(
-            right: PakSpacing.margin,
-            bottom: PakSpacing.margin + bottomInset,
-            child: NewCardButton(
-              label: l10n.cardNewTitle,
-              onPressed: () => unawaited(_openNewCard()),
+                ),
+              ],
             ),
           ),
         ],
@@ -235,10 +284,12 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
   }
 }
 
-/// empty-state `empty.cards`: chữ body `ink-secondary` căn giữa vùng nội
-/// dung, lề ngang [cardsEmptyInset].
-class _EmptyCards extends StatelessWidget {
-  const _EmptyCards();
+/// empty-state `empty.cards` / `empty.search`: chữ body `ink-secondary`
+/// căn giữa vùng dưới search-bar, lề ngang [cardsEmptyInset].
+class _EmptyState extends StatelessWidget {
+  const _EmptyState(this.message);
+
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -246,8 +297,10 @@ class _EmptyCards extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: cardsEmptyInset),
         child: Text(
-          AppLocalizations.of(context).emptyCards,
+          message,
           textAlign: TextAlign.center,
+          maxLines: cardsEmptyMaxLines,
+          overflow: TextOverflow.ellipsis,
           style: PakTextStyles.body.copyWith(
             color: CupertinoDynamicColor.resolve(
               PakColors.inkSecondary,

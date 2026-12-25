@@ -172,6 +172,23 @@
   "@emptyCards": {
     "description": "empty.cards (FR-20): empty-state text centred on S7 when the vault has no card."
   },
+  "emptySearch": "No cards match \"{query}\".",
+  "@emptySearch": {
+    "description": "empty.search (FR-19): empty-state text replacing the S7 list when no card title matches; query is the typed keyword.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "searchPlaceholder": "Search by title",
+  "@searchPlaceholder": {
+    "description": "search.placeholder (FR-19): placeholder of the S7 search-bar."
+  },
+  "searchClear": "Clear search",
+  "@searchClear": {
+    "description": "search.clear: accessibility label of the x button in the S7 search-bar."
+  },
   "cardNewTitle": "New Card",
   "@cardNewTitle": {
     "description": "card.new.title: centred title of the S9 page-sheet; also the screen-reader label of the + button on S7."

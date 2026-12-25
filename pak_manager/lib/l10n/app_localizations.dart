@@ -326,6 +326,24 @@ abstract class AppLocalizations {
   /// **'No cards yet. Tap + to save your first login.'**
   String get emptyCards;
 
+  /// empty.search (FR-19): empty-state text replacing the S7 list when no card title matches; query is the typed keyword.
+  ///
+  /// In en, this message translates to:
+  /// **'No cards match \"{query}\".'**
+  String emptySearch(String query);
+
+  /// search.placeholder (FR-19): placeholder of the S7 search-bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by title'**
+  String get searchPlaceholder;
+
+  /// search.clear: accessibility label of the x button in the S7 search-bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get searchClear;
+
   /// card.new.title: centred title of the S9 page-sheet; also the screen-reader label of the + button on S7.
   ///
   /// In en, this message translates to:

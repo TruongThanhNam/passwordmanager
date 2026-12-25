@@ -140,6 +140,17 @@ class AppLocalizationsVi extends AppLocalizations {
       'Chưa có card nào. Bấm + để lưu thông tin đăng nhập đầu tiên.';
 
   @override
+  String emptySearch(String query) {
+    return 'Không có card nào khớp \"$query\".';
+  }
+
+  @override
+  String get searchPlaceholder => 'Tìm theo tiêu đề';
+
+  @override
+  String get searchClear => 'Xóa từ khóa';
+
+  @override
   String get cardNewTitle => 'Card mới';
 
   @override

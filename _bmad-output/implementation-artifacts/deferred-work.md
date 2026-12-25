@@ -384,3 +384,10 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-3-copy-ten-dang-nhap-va-mat-khau-voi-clipboard-tu-xoa.md`
   summary: `ARCHITECTURE-SPINE.md` lệch code story 3.3: AD-17 còn ghi `ClipboardService` "chỉ giữ digest có khóa (AD-22)" và "Từ API 33 gắn `EXTRA_IS_SENSITIVE`"; mục AD-22 (dòng ~331) còn liệt kê `ClipboardService` trong các service giữ digest. Code không giữ digest (Boundaries spec 3.3) và gắn cờ sensitive ở mọi API (triage vòng 1 #14).
   evidence: Low (review story 3.3 vòng 2, blind-hunter). Story sau sửa `lib/services/` đọc AD-17 theo AGENTS.md sẽ gặp mâu thuẫn và có thể thêm lại digest. Chủ: architect.
+
+## Deferred from: review of spec-3-4-tim-card-theo-tieu-de.md (2026-12-25)
+
+- id: DW-3.4-1
+  source_spec: `_bmad-output/implementation-artifacts/spec-3-4-tim-card-theo-tieu-de.md`
+  summary: Đang có từ khóa mà tạo card mới có tiêu đề không khớp thì sau khi Lưu, card không hiện trong danh sách; người dùng có thể tưởng lưu lỗi và tạo card trùng.
+  evidence: Medium (review story 3.4, blind-hunter). Đúng theo đặc tả hiện tại (UX-DR46, EXPERIENCE search-bar - từ khóa chỉ mất khi khóa; lưu xong không toast). Cần quyết định UX - xóa từ khóa khi card vừa lưu không khớp, hoặc giữ nguyên. Nên quyết cùng story 3.5 (sửa tiêu đề cũng làm card rời kết quả lọc).

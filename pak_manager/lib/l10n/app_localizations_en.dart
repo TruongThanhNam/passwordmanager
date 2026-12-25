@@ -143,6 +143,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyCards => 'No cards yet. Tap + to save your first login.';
 
   @override
+  String emptySearch(String query) {
+    return 'No cards match \"$query\".';
+  }
+
+  @override
+  String get searchPlaceholder => 'Search by title';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
   String get cardNewTitle => 'New Card';
 
   @override

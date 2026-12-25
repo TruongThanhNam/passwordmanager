@@ -5,6 +5,7 @@ import 'package:pak_manager/core/model/settings.dart';
 import 'package:pak_manager/core/model/vault_card.dart';
 import 'package:pak_manager/features/auth/login_screen.dart';
 import 'package:pak_manager/features/cards/card_form_sheet.dart';
+import 'package:pak_manager/features/cards/card_search_bar.dart';
 import 'package:pak_manager/features/cards/card_tile.dart';
 import 'package:pak_manager/features/cards/cards_screen.dart';
 import 'package:pak_manager/features/shared/pak_buttons.dart';
@@ -124,9 +125,10 @@ void main() {
     final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
     final center = tester.getCenter(find.text(_empty));
     expect(center.dx, moreOrLessEquals(screen.width / 2));
-    final navBottom = tester.getBottomLeft(find.byType(CupertinoNavigationBar));
+    // Giữa dải tìm kiếm và tab bar (UX-DR33).
+    final bandBottom = tester.getBottomLeft(find.byType(CardSearchBar));
     final tabTop = tester.getTopLeft(find.byType(CupertinoTabBar));
-    expect(center.dy, moreOrLessEquals((navBottom.dy + tabTop.dy) / 2));
+    expect(center.dy, moreOrLessEquals((bandBottom.dy + tabTop.dy) / 2));
 
     // FAB tròn 56 teal, cách mép phải 16 và cách đỉnh tab bar 16.
     final fab = tester.getRect(find.byType(NewCardButton));
@@ -206,11 +208,11 @@ void main() {
     final first = tester.getTopLeft(find.text('Thẻ 8')).dy;
     final second = tester.getTopLeft(find.text('Thẻ 9')).dy;
     expect(first, lessThan(second));
-    // Card đầu cách nav-bar 16, cách nhau 12.
-    final navBottom = tester.getBottomLeft(find.byType(CupertinoNavigationBar));
+    // Card đầu cách dải search-bar 16, cách nhau 12.
+    final bandBottom = tester.getBottomLeft(find.byType(CardSearchBar));
     final tiles = find.byType(CardTile);
     expect(
-      tester.getTopLeft(tiles.first).dy - navBottom.dy,
+      tester.getTopLeft(tiles.first).dy - bandBottom.dy,
       moreOrLessEquals(PakSpacing.s4),
     );
     expect(
