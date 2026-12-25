@@ -326,6 +326,12 @@ abstract class AppLocalizations {
   /// **'OK'**
   String get commonOk;
 
+  /// common.done: only button of the S15 wheel-picker bar; applies the selected length and closes the panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get commonDone;
+
   /// empty.cards (FR-20): empty-state text centred on S7 when the vault has no card.
   ///
   /// In en, this message translates to:
@@ -488,7 +494,43 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get draftContinue;
 
-  /// copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button).
+  /// generator.length: S14 row that opens the S15 wheel-picker; also the screen-reader name of S15.
+  ///
+  /// In en, this message translates to:
+  /// **'Password Length'**
+  String get generatorLength;
+
+  /// generator.toggles: S14 switch for uppercase letters.
+  ///
+  /// In en, this message translates to:
+  /// **'Uppercase Letters (A–Z)'**
+  String get generatorUpper;
+
+  /// generator.toggles: S14 switch for lowercase letters.
+  ///
+  /// In en, this message translates to:
+  /// **'Lowercase Letters (a–z)'**
+  String get generatorLower;
+
+  /// generator.toggles: S14 switch for digits.
+  ///
+  /// In en, this message translates to:
+  /// **'Digits (0–9)'**
+  String get generatorDigits;
+
+  /// generator.toggles: S14 switch for special characters.
+  ///
+  /// In en, this message translates to:
+  /// **'Special Characters'**
+  String get generatorSpecial;
+
+  /// generator.refresh: screen-reader label of the refresh icon next to the S14 password.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate another password'**
+  String get generatorRefresh;
+
+  /// copy: Copy button next to Username and Password on the S7 credential-card (accessibility label of the doc_on_doc icon button), and the primary button on S14.
   ///
   /// In en, this message translates to:
   /// **'Copy'**

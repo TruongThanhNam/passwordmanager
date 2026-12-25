@@ -17,6 +17,7 @@ import 'package:pak_manager/features/shared/pak_buttons.dart';
 import 'package:pak_manager/features/shared/providers.dart';
 import 'package:pak_manager/services/account_service.dart';
 import 'package:pak_manager/services/clipboard_service.dart';
+import 'package:pak_manager/services/generator_service.dart';
 import 'package:pak_manager/services/session_controller.dart';
 import 'package:pak_manager/services/settings_store.dart';
 import 'package:pak_manager/services/vault_session.dart';
@@ -200,7 +201,7 @@ final sharedEstimator = StrengthEstimator();
 
 /// Dựng app thật (`PakApp` → `SessionGate`) với provider giả. Mặc định: tiếng
 /// Việt, sáng, chưa có tài khoản, luật với blocklist rỗng, không có
-/// [ClipboardService].
+/// [ClipboardService] và [GeneratorService].
 Future<void> pumpGateApp(
   WidgetTester tester, {
   BootstrapResult bootstrap = const BootstrapNoAccount(),
@@ -211,6 +212,7 @@ Future<void> pumpGateApp(
   Appearance appearance = Appearance.light,
   SessionController Function()? controllerFactory,
   ClipboardService? clipboard,
+  GeneratorService? generator,
 }) async {
   final store = SettingsStore.inMemory(
     Settings.defaults.copyWith(language: language, appearance: appearance),
@@ -228,6 +230,7 @@ Future<void> pumpGateApp(
         if (controllerFactory != null)
           sessionControllerFactoryProvider.overrideWithValue(controllerFactory),
         clipboardServiceProvider.overrideWithValue(clipboard),
+        generatorServiceProvider.overrideWithValue(generator),
       ],
       child: PakApp(settings: store, androidSdkInt: 35),
     ),
@@ -272,6 +275,17 @@ void usePhoneView(WidgetTester tester) {
     ..physicalSize = const Size(1170, 2532)
     ..devicePixelRatio = 3;
   addTearDown(tester.view.reset);
+}
+
+/// Bấm tab có nhãn [label] trên tab bar (không phải tiêu đề nav trùng chữ).
+Future<void> tapTab(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(CupertinoTabBar),
+      matching: find.text(label),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 /// Máy tính bảng 1024×1366 (shortestSide ≥ 600): sheet là form sheet.

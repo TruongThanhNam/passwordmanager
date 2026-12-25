@@ -143,6 +143,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonOk => 'OK';
 
   @override
+  String get commonDone => 'Done';
+
+  @override
   String get emptyCards => 'No cards yet. Tap + to save your first login.';
 
   @override
@@ -226,6 +229,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get draftContinue => 'Continue';
+
+  @override
+  String get generatorLength => 'Password Length';
+
+  @override
+  String get generatorUpper => 'Uppercase Letters (A–Z)';
+
+  @override
+  String get generatorLower => 'Lowercase Letters (a–z)';
+
+  @override
+  String get generatorDigits => 'Digits (0–9)';
+
+  @override
+  String get generatorSpecial => 'Special Characters';
+
+  @override
+  String get generatorRefresh => 'Generate another password';
 
   @override
   String get copy => 'Copy';

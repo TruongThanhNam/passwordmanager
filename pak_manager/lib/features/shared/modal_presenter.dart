@@ -33,8 +33,13 @@ const double modalTabletShortestSide = 600;
 
 /// Kéo xuống tối thiểu (logical px) để coi là vuốt đóng, ở những chỗ
 /// `ModalPresenter` tự bắt cử chỉ (form sheet tablet, page-sheet đang chặn
-/// kéo-đóng).
+/// kéo-đóng, panel đáy).
 const double modalSwipeDismissDistance = 80;
+
+/// Vận tốc nhả tay tối thiểu (px/s) để một cú hất xuống ngắn hơn
+/// [modalSwipeDismissDistance] vẫn đóng panel đáy, và để một cú hất lên hủy
+/// lần kéo đã đủ dài.
+const double modalFlickDismissVelocity = 700;
 
 /// Chiều cao tối đa của form sheet trên tablet.
 const double modalFormSheetMaxHeight = 720;
@@ -46,8 +51,8 @@ const Duration modalAlertTransition = Duration(milliseconds: 150);
 const Duration modalPopupMenuTransition = Duration(milliseconds: 150);
 
 /// Bộ trình bày modal duy nhất của cây sau đăng nhập (AD-23): mọi
-/// sheet/dialog/popup-menu mở trên navigator gốc của `HomeShell`, tối đa
-/// [maxSheetDepth] tầng sheet (alert và popup-menu không tính). Mỗi epoch
+/// sheet/panel/dialog/popup-menu mở trên navigator gốc của `HomeShell`, tối đa
+/// [maxSheetDepth] tầng sheet (panel, alert và popup-menu không tính). Mỗi epoch
 /// phiên một instance; khóa = thay cả cây nên mọi modal đang mở bị gỡ theo.
 class ModalPresenter {
   ModalPresenter(this.navigatorKey);
@@ -133,6 +138,52 @@ class ModalPresenter {
         ),
       ),
     );
+  }
+
+  /// Mở panel đáy trên scrim (UX-DR18): nền `surface-sheet`, bo hai góc trên
+  /// [PakRadius.lg], không grabber, cao theo nội dung, rộng tối đa
+  /// [PakSpacing.contentMaxTablet] căn giữa (điện thoại lẫn tablet). Không
+  /// tính tầng sheet.
+  ///
+  /// Chạm scrim, Back và kéo (hoặc hất) xuống ngoài vùng cuộn của nội dung
+  /// đều đóng panel với `null`; kéo xuống rồi hất ngược lên là đổi ý, panel ở
+  /// lại; kéo trong vùng cuộn (bánh xe) thì không bao giờ đóng.
+  /// [builder] nhận hàm đóng panel với một kết quả; gọi lại khi panel đang
+  /// đóng thì không làm gì.
+  Future<T?> showPanel<T>({
+    required Widget Function(
+      BuildContext context,
+      void Function([T? result]) close,
+    )
+    builder,
+  }) {
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) {
+      return Future<T?>.value();
+    }
+    late final CupertinoModalPopupRoute<T> route;
+    void close([T? result]) {
+      // Panel đang đóng không còn là route hiện hành: pop nữa sẽ đóng nhầm
+      // tầng bên dưới.
+      if (route.isCurrent) {
+        navigator.pop<T>(result);
+      }
+    }
+
+    route = CupertinoModalPopupRoute<T>(
+      barrierColor: CupertinoDynamicColor.resolve(
+        PakColors.scrim,
+        navigator.context,
+      ),
+      barrierLabel: CupertinoLocalizations.of(navigator.context)
+          .modalBarrierDismissLabel,
+      semanticsDismissible: true,
+      builder: (context) => _PanelFrame(
+        onDismiss: close,
+        child: Builder(builder: (context) => builder(context, close)),
+      ),
+    );
+    return navigator.push<T>(route);
   }
 
   /// Mở popup-menu [items] ngay dưới nút có context [anchor], căn mép phải
@@ -532,6 +583,64 @@ class _SheetFrameState<T> extends State<_SheetFrame<T>> {
         onPointerCancel: _cancel,
         child: NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Khung panel đáy: nền, bo góc, bề rộng và cử chỉ kéo xuống. Bộ nhận kéo
+/// dọc tham gia gesture arena, nên vùng cuộn bên trong (bánh xe) luôn thắng;
+/// không nghe thông báo cuộn như [_SheetFrame], vì kéo quá đầu bánh xe không
+/// phải là vuốt đóng.
+class _PanelFrame extends StatefulWidget {
+  const _PanelFrame({required this.onDismiss, required this.child});
+
+  final VoidCallback onDismiss;
+  final Widget child;
+
+  @override
+  State<_PanelFrame> createState() => _PanelFrameState();
+}
+
+class _PanelFrameState extends State<_PanelFrame> {
+  /// Quãng kéo xuống của lần kéo đang diễn ra.
+  double _drag = 0;
+
+  void _dragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity <= -modalFlickDismissVelocity) {
+      return;
+    }
+    final flicked = _drag > 0 && velocity >= modalFlickDismissVelocity;
+    if (flicked || _drag >= modalSwipeDismissDistance) {
+      widget.onDismiss();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: PakSpacing.contentMaxTablet),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onVerticalDragStart: (_) => _drag = 0,
+        onVerticalDragUpdate: (details) => _drag += details.delta.dy,
+        onVerticalDragEnd: _dragEnd,
+        child: Container(
+          width: double.infinity,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: CupertinoDynamicColor.resolve(
+              PakColors.surfaceSheet,
+              context,
+            ),
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(PakRadius.lg),
+            ),
+          ),
           child: widget.child,
         ),
       ),

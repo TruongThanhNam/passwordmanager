@@ -38,6 +38,7 @@
   "commonCancel": "Hủy",
   "commonSave": "Lưu",
   "commonOk": "OK",
+  "commonDone": "Xong",
   "emptyCards": "Chưa có card nào. Bấm + để lưu thông tin đăng nhập đầu tiên.",
   "emptySearch": "Không có card nào khớp \"{query}\".",
   "searchPlaceholder": "Tìm theo tiêu đề",
@@ -65,6 +66,12 @@
   "draftBody": "Bạn có một card chưa lưu.",
   "draftDiscard": "Bỏ bản nháp",
   "draftContinue": "Tiếp tục",
+  "generatorLength": "Độ dài mật khẩu",
+  "generatorUpper": "Chữ hoa (A–Z)",
+  "generatorLower": "Chữ thường (a–z)",
+  "generatorDigits": "Chữ số (0–9)",
+  "generatorSpecial": "Ký tự đặc biệt",
+  "generatorRefresh": "Tạo mật khẩu khác",
   "copy": "Copy",
   "toastCopied": "Đã copy"
 }

@@ -224,7 +224,7 @@ UX-DR2: Luật màu toàn app: không có token đỏ/destructive và không mà
 UX-DR3: Thang chữ 11 token (large-title 34/700, nav-title 17/600, body 17/400, body-emphasis 17/600, callout 16, subhead 15, subhead-emphasis 15/600, footnote 13, tab-label 10/500, password-display 24/600, password-inline 17/400) dùng font hệ thống; mật khẩu dùng sans thường, **không** monospace; Title Case cho nhãn EN, VIẾT HOA chỉ cho header nhóm.
 UX-DR4: Token spacing (lưới 4pt + các khoảng đo từ ảnh: margin 16, cell-inset 16, section-gap 35, row-height 44, button-height 48, chip-height 50, fab 56, hold-button 72, recent-row 72, content-max-tablet 672, và các khoảng riêng của S14/S11/S16/S18) và token bo góc (sm 6, md 10, alert 14, lg 20, full).
 UX-DR5: Elevation phẳng: phân tầng bằng tông nền, hairline `separator`, viền 1px `border`; không bóng card/nút/popup-menu. Ngoại lệ có bóng: núm slider/công tắc, sheet/wheel-picker/alert trên scrim, FAB (y 2, blur 8, đen 20%). Dark mode phân tầng bằng tông nền.
-UX-DR6: Bộ icon: `CupertinoIcons` trên cả hai nền tảng; glyph thiếu (tab chìa khóa / đũa phép có tia sáng / núm xoay có vành răng; icon lịch sử đồng hồ mũi tên ngược chiều, nửa trái nét chấm) vẽ bằng `CustomPainter` trong `features/shared/icons/`. Kích thước 22pt trong card/hàng, 24pt trên nav-bar, 26pt trên tab bar và FAB.
+UX-DR6: Bộ icon: `CupertinoIcons` trên cả hai nền tảng; glyph thiếu (tab chìa khóa / đũa phép có tia sáng / núm xoay có vành răng; icon lịch sử đồng hồ mũi tên ngược chiều, vòng nét chấm từ 6 tới 9 giờ) vẽ bằng `CustomPainter` trong `features/shared/icons/`. Kích thước 22pt trong card/hàng, 24pt trên nav-bar, 26pt trên tab bar và FAB.
 
 **Component dùng chung (`features/shared/`, mỗi component một bản)**
 
@@ -239,7 +239,7 @@ UX-DR14: `hold-confirm-button` (S4): nút tròn 72 không nền, icon thùng rá
 UX-DR15: `popup-menu` dáng iOS UIMenu phẳng (viền 1px border, `rounded.md`, rộng ~200–220, hàng 44, chỉ chữ, ✓ ở đầu hàng mục đang chọn); mở ngay dưới nút/hàng được bấm (không đủ chỗ phía dưới thì mở ngay trên nút/hàng), căn mép phải, không scrim; chọn → áp dụng ngay và đóng; bấm ra ngoài → đóng không đổi gì.
 UX-DR16: `bottom-sheet` (S11): nền surface-sheet, góc trên `rounded.lg`, grabber ~31×4, scrim; đóng bằng vuốt xuống/bấm scrim giữ nguyên field Mật khẩu; nhịp dọc theo token sheet-*.
 UX-DR17: `page-sheet` (S9, S10, S16, S21–S22, S25): mép trên cách đỉnh 54, góc `rounded.md`; header dạng form cao 56 (nút trái "Hủy"/"Đóng" hoặc chevron back ở bước 2 Export, tiêu đề nav-title giữa, "Lưu" phải cho form card); Recent dùng header 91 và nền surface-muted.
-UX-DR18: `wheel-picker` (S15): panel đáy ~302, góc `rounded.lg`, không grabber, thanh trên chỉ có "Xong" bên phải; bánh xe 4–99, 7 giá trị thấy được, dải chọn 32 surface-muted; giá trị chỉ áp dụng khi đóng ("Xong" hoặc vuốt đóng), rồi sinh lại mật khẩu.
+UX-DR18: `wheel-picker` (S15): panel đáy ~302, góc `rounded.lg`, không grabber, thanh trên chỉ có "Xong" bên phải; bánh xe 4–99, 7 giá trị thấy được, dải chọn 32 surface-muted; giá trị chỉ áp dụng khi đóng ("Xong", vuốt xuống, Back hoặc chạm scrim), rồi sinh lại mật khẩu; số không đổi thì giữ nguyên mật khẩu.
 UX-DR19: `text-field` dạng form (ô riêng `rounded.md`, cao ≥ 44, nhãn footnote phía trên ô, placeholder ink-disabled, ô mật khẩu có nút ẩn/hiện, Ghi chú nhiều dòng tự giãn) và biến thể `text-field-login` (S1/S2/S3: rộng bằng nút, cao 48, viền 1px border `rounded.sm`, đệm trái 15, không nhãn). Không đổi màu viền khi lỗi. Phím Return chuyển ô kế; ở ô cuối thì gửi nếu nút chính đang bật.
 UX-DR20: `strength-meter`: chỉ một dòng chữ `pw.strength` ("Độ mạnh: {mức}") footnote ink-secondary dưới ô mật khẩu (S2 ô đầu, S20 ô mới, S22 ô export); ẩn khi ô trống; cập nhật mỗi lần gõ; chỉ thông tin, không chặn nút.
 UX-DR21: `inline-message`: một dòng footnote ink-secondary dưới field, cách 6, thẳng mép chữ trong ô; hiện ngay khi vi phạm, ẩn khi hết; mỗi field một thông báo theo ưu tiên không ASCII → độ dài → phổ biến → lặp/tuần tự → không khớp; "không khớp" chỉ hiện khi ô nhập lại đã đủ độ dài ô đầu; khi có cả strength-meter thì dòng độ mạnh ở trên; ở S3 `login.lockout`/`login.corrupt` nằm trên `login.attempts` (luôn ở cuối).
@@ -1387,7 +1387,8 @@ So that tôi dán được mật khẩu không ai đoán nổi vào app khác (F
 **Given** S14
 **When** bấm hàng "Độ dài mật khẩu" (giá trị màu `ink-secondary` + chevron)
 **Then** S15 wheel-picker mở trong panel đáy với giá trị hiện tại, bánh xe 4–99, thanh trên chỉ có "Xong" (UX-DR18)
-**And** cuộn bánh xe không đổi giá trị ở S14; bấm "Xong" hoặc vuốt đóng thì áp dụng giá trị, sinh lại mật khẩu và lưu tiêu chí
+**And** cuộn bánh xe không đổi giá trị ở S14; mọi cách đóng S15 ("Xong", vuốt xuống, Back, chạm scrim) đều áp dụng số đang chọn, sinh lại mật khẩu và lưu tiêu chí (quyết định người dùng 2026-12-25)
+**And** đóng S15 mà độ dài không đổi thì giữ nguyên mật khẩu đang hiện (quyết định người dùng 2026-12-25)
 
 **Given** S14
 **When** bấm nút Copy (button-primary, lề 30)

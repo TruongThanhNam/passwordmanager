@@ -126,6 +126,7 @@ Cột **Nguồn**: `PRD` = chuỗi nguyên văn hoặc tên tham chiếu trong P
 | generator.length | Độ dài mật khẩu | Password Length | Hàng S14 | PRD (EN) · mock (VI) |
 | sheet.length (S11, có dấu hai chấm như ảnh) | Độ dài mật khẩu: | Password Length: | | ảnh (EN) · mock (VI) |
 | generator.toggles | Chữ hoa (A–Z) · Chữ thường (a–z) · Chữ số (0–9) · Ký tự đặc biệt | Uppercase Letters (A–Z) · Lowercase Letters (a–z) · Digits (0–9) · Special Characters | | PRD (EN) · mock (VI) |
+| generator.refresh | Tạo mật khẩu khác | Generate another password | Nhãn trợ năng của icon refresh cạnh mật khẩu ở S14 | [A] |
 | sheet.strength | Độ mạnh mật khẩu: Thấp / Trung bình / Cao | Password strength: Low / Medium / High | | PRD (EN) · mock (VI) |
 | sheet.use | Dùng mật khẩu này | Use Password | | PRD (EN) · mock (VI) |
 | copy | Copy | Copy | | PRD |
@@ -245,7 +246,7 @@ Bảng này mô tả hành vi; thị giác ở `DESIGN.md` › Components, tên 
 | **toast** | Toàn app (S28) | Một toast mỗi lúc; toast mới thay toast cũ. Hiện ~1,5 giây rồi mờ dần; không bấm được; không chặn thao tác. Hiện được trên cả sheet. |
 | **alert-dialog** | S4, S6, S12, S13, S17, S26, S27; S7 (`card.deleteFailed`) | Modal; không đóng khi bấm ra ngoài. Luôn có lối thoát không phá hủy: "Hủy" ở S4 (nút duy nhất trong hàng nút; hành động xóa nằm ở hold-confirm-button), S13, S17, S26; "Tiếp tục sửa" (S12); "Tiếp tục" (S6); S27 và `card.deleteFailed` chỉ "OK". Chữ trên nút phá hủy nói rõ hành động. |
 | **hold-confirm-button** | S4 | Xem interaction "Giữ 3 giây". |
-| **wheel-picker** | S15 | Mở với giá trị hiện tại. Cuộn để chọn; "Xong" hoặc vuốt đóng → áp dụng giá trị và sinh lại mật khẩu (FR-31). Giá trị chỉ đổi khi đóng picker, không đổi liên tục khi cuộn — màn S14 phía sau giữ giá trị cũ tới lúc đó. |
+| **wheel-picker** | S15 | Mở với giá trị hiện tại. Cuộn để chọn; mọi cách đóng ("Xong", vuốt xuống, Back, chạm scrim) → áp dụng số đang chọn và sinh lại mật khẩu (FR-31); số không đổi thì giữ nguyên mật khẩu đang hiện (người dùng 2026-12-25). Lướt bánh xe quá đầu không đóng panel. Giá trị chỉ đổi khi đóng picker, không đổi liên tục khi cuộn — màn S14 phía sau giữ giá trị cũ tới lúc đó. |
 | **empty-state** | S7 (chưa có card / không có kết quả), S16 | Chỉ chữ; không nút riêng — hành động chính (FAB, "Xóa hết") đã có sẵn trên màn. |
 | **activity-indicator** | S2, S3, S5, S20, S21, S22, S25, S26 | Hiện khi chạy KDF (~1 giây, tối đa 2 giây — NFR-2) hoặc khi ghi; trong lúc hiện, chặn mọi nút chính. Không skeleton. |
 
