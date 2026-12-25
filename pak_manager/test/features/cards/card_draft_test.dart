@@ -449,11 +449,8 @@ void main() {
   testWidgets('fr26_old_draft_replaced_only_by_first_change', (tester) async {
     final app = await _start(tester, draft: _editDraft);
     await _back(tester);
-    // Mở rồi đóng form khi chưa đổi gì, kể cả form của chính card đó.
+    // Mở rồi đóng form khác khi chưa đổi gì.
     await _openNew(tester);
-    await _tapCancel(tester);
-    await _openEdit(tester);
-    expect(_text(tester, 'title'), _card.title);
     await _tapCancel(tester);
     await _settleDraft(tester);
     expect(app.store.log, isEmpty);
@@ -466,9 +463,7 @@ void main() {
     expect(app.store.draftOnDisk!.mode, CardDraftMode.create);
   });
 
-  testWidgets('fr26_kept_draft_replaced_through_edit_of_same_card', (
-    tester,
-  ) async {
+  testWidgets('fr26_edit_of_same_card_continues_kept_draft', (tester) async {
     final app = await _start(tester, draft: _editDraft);
     await _back(tester);
     await _openEdit(tester);
@@ -477,8 +472,8 @@ void main() {
     final draft = app.store.draftOnDisk!;
     expect(draft.mode, CardDraftMode.edit);
     expect(draft.cardId, _card.id);
-    // Nội dung của form mới, không trộn với bản nháp cũ.
-    expect(draft.title, _card.title);
+    // Gõ tiếp trên bản nháp cũ, không mất phần đã sửa trước đó.
+    expect(draft.title, _editDraft.title);
     expect(draft.username, 'moi@example.com');
   });
 
@@ -503,5 +498,37 @@ void main() {
     await _tapCancel(tester);
     expect(find.text(_s12), findsNothing);
     expect(find.byType(CardFormSheet), findsNothing);
+  });
+
+  // Retro Epic 3, A4 (người dùng, 2026-12-25).
+  testWidgets('fr26_edit_same_card_after_s6_back_opens_kept_draft', (
+    tester,
+  ) async {
+    final app = await _start(tester, draft: _editDraft);
+    await _back(tester);
+    expect(find.text(_s6), findsNothing);
+
+    await _openEdit(tester);
+    expect(_text(tester, 'title'), _editDraft.title);
+    // Bản nháp là thay đổi chưa lưu: Hủy phải hỏi S12.
+    await _tapCancel(tester);
+    expect(find.text(_s12), findsOneWidget);
+    await _tap(tester, 'Tiếp tục sửa');
+    await _tapSave(tester);
+    expect(app.store.writes.single.single.title, _editDraft.title);
+    expect(app.store.writes.single.single.id, _card.id);
+    expect(app.store.draftOnDisk, isNull);
+  });
+
+  testWidgets('fr26_edit_other_card_after_s6_back_ignores_kept_draft', (
+    tester,
+  ) async {
+    final app = await _start(tester, draft: _createDraft);
+    await _back(tester);
+    await _openEdit(tester);
+    expect(_text(tester, 'title'), _card.title);
+    await _tapCancel(tester);
+    expect(find.byType(CardFormSheet), findsNothing);
+    expect(app.store.draftOnDisk, _createDraft);
   });
 }
