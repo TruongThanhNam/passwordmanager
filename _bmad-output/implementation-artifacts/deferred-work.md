@@ -415,7 +415,7 @@
   source_spec: `_bmad-output/implementation-artifacts/spec-3-5-sua-va-xoa-card.md`
   summary: `epic-3-context.md` (mục UX, Tìm kiếm) chưa ghi luật mới của UX-DR46 - card vừa lưu (S9, S10) không khớp từ khóa thì xóa từ khóa. Story 3.6 sửa cùng luồng lưu và đọc file này, nên có thể bỏ sót luật.
   evidence: Low (review story 3.5 vòng 2, acceptance-auditor). `epics.md` và EXPERIENCE.md đã có luật. Cập nhật file ngữ cảnh trước khi bắt đầu story 3.6.
-  status: đã sửa ở story 3.6, chờ SHA commit để chuyển `done` — `epic-3-context.md` biên dịch lại, mục UX ghi luật xóa từ khóa khi card vừa lưu không khớp, kể cả form mở từ bản nháp.
+  status: done — 2026-12-25 — SHA c702d88 (story 3.6): `epic-3-context.md` biên dịch lại, mục UX ghi luật xóa từ khóa khi card vừa lưu không khớp, kể cả form mở từ bản nháp.
 
 ## Deferred from: review of spec-3-6-ban-nhap-tu-luu-va-khoi-phuc-sau-khi-khoa.md (2026-12-25)
 
