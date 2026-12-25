@@ -1081,12 +1081,23 @@ void main() {
       expect(draftExists(), isFalse);
       session.lock();
 
-      final big = List<int>.filled(cap + 1, 1);
-      File(paths.draftFile).writeAsBytesSync(big);
+      // Bản nháp hợp lệ, ghi bằng trần mặc định: chỉ trần đọc mới loại được.
+      final uncapped = plainService();
+      final writer = await unlock(uncapped);
+      change(writer, note: 'x' * cap);
+      await writer.flushDraft();
+      writer.lock();
+      final big = File(paths.draftFile).readAsBytesSync();
+      expect(big.length, greaterThan(cap));
+
       final again = await unlock(s);
       expect(draftOf(again), isNull);
       again.lock();
       expect(File(paths.draftFile).readAsBytesSync(), big);
+
+      final control = await unlock(uncapped);
+      expect(draftOf(control)!.note, 'x' * cap);
+      control.lock();
     });
   });
 

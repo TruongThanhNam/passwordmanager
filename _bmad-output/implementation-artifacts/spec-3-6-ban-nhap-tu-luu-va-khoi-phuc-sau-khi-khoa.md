@@ -119,6 +119,30 @@ Vòng 1 (2026-12-25), diff worktree so với `c250369` (không gồm spec). B = 
 | V2 | Nhánh I/O lỗi của cổng `draft` thật chưa có test (gồm tham số `writer` thừa) | medium | Test thử lại chỉ dùng fake | patch |
 | V3 | Giới hạn số lượt flush chưa có test | medium | Mutant bỏ giới hạn sống | patch |
 
+### Review Findings
+
+Code review 2026-12-25, diff `c250369..3d6a7f0` (không gồm spec), 4 lớp. B = blind-hunter, E = edge-case-hunter, V = verification-gap, A = acceptance-auditor. Đọc code, chưa chạy test.
+
+- [x] [Review][Patch] (medium, V1) Test trần đọc `draft` không chứng minh trần: 401 byte rác đằng nào cũng không giải mã được, nên bỏ trần vẫn xanh. Cần bản nháp hợp lệ nhưng lớn hơn trần [pak_manager/test/services/account_service_test.dart:1075]
+- [x] [Review][Patch] (low, B6+A2) Spine và `epics.md` chưa ghi hai luật thêm sau review: xóa card thì xóa bản nháp cùng `cardId`; vào nền thì flush bản nháp [ARCHITECTURE-SPINE.md:67]
+- [x] [Review][Patch] (low, A1) Câu "file để nguyên tới khi bản nháp mới ghi đè" chưa đúng hẳn: gõ rồi trả về như cũ hoặc bỏ thay đổi trước khi kịp ghi thì `discardDraft` xóa luôn file hỏng. Sửa câu chữ ở AD-20 và `epics.md` [pak_manager/lib/services/vault_session.dart:389]
+- [x] [Review][Patch] (low, B12) Doc comment của `unlock` và `CardStorePort` ngắt dòng hỏng sau khi sửa [pak_manager/lib/services/account_service.dart:435]
+- [x] [Review][Defer] (medium, E3) Xóa card báo lỗi nhưng `cards` đã lên đĩa, người dùng sửa tiếp card đó rồi app khóa: lần mở khóa sau bỏ bản nháp sửa không hỏi (`DW-3.6-2`) [pak_manager/lib/core/model/card_draft.dart:61] — deferred: gốc là `DW-3.5-1`, có từ trước
+- [x] [Review][Defer] (low, B7) `epic-3-context.md` thiếu bước ghi nháp trước `cards`, luật hủy nháp khi xóa card, và còn ghi việc xem lại `createdAt` là đang mở (`DW-3.6-3`) — deferred: file ngữ cảnh cho agent, biên dịch lại khi cần
+
+**Rejected**
+
+- B1 (false) Form không mở được làm mất nháp: S6 đã đóng, chưa có sheet nào và navigator đang sống, nên `showSheet` không trả `null` sớm.
+- B2, E2 (low) Nháp cũ còn trên đĩa khi ghi lỗi hoặc vượt 16 MiB: cần đĩa lỗi tới lúc khóa hoặc nháp cực lớn; ghi lỗi im lặng là quyết định của spec, sửa phải thêm nhánh.
+- B3 (low) Flush không có hạn thời gian: AD-9 yêu cầu chờ ghi xong, và trình tự khóa vốn đã chờ op đang chạy không hạn.
+- B4, E1 (low) Phím gõ sau lần flush cuối bị mất: cửa sổ rất ngắn ngay trước khi cây UI bị thay; sửa phải thêm trạng thái đóng băng form.
+- B5 (low) Trả về giá trị ban đầu thì xóa ngay, không qua debounce: đúng ma trận; chỉ mất nếu app chết trong vài trăm ms.
+- B8 (false) Không ghi kết quả xem lại `createdAt`: đã ghi ở dòng B7, vòng 1 của Review Triage Log.
+- B9 (low) Chưa test mở khóa với `v` lạ: codec có test, `unlock` xử lý mọi `VaultFileCorrupt` bằng cùng một nhánh đã có test.
+- B10 (low) Chưa test vòng đời app tới flush qua `SessionGate`: hai nửa (gate gọi `enteredBackground`, controller flush) đều đã có test.
+- B11 (low) S6 chưa test trên tablet và tiếng Anh: dùng chung `ModalPresenter`, không có hành vi riêng.
+- A3 (spec) Spec ghi `done` khi CI chưa xác nhận: cách sửa là sửa spec đang review. Golden `draft` và test mở khóa thật vẫn cần CI xanh.
+
 ## Design Notes
 
 Phiên giữ bản nháp mong muốn (có thể là "không có") và cờ "đĩa chưa khớp". Một thao tác đồng bộ duy nhất đưa đĩa về đúng trạng thái đó: ghi, hoặc xóa file. Timer và `flushDraft` cùng gọi nó, nên lần hủy ngay trước khi khóa không bị mất. Thay đổi đến trong lúc đang ghi giữ cờ bật.

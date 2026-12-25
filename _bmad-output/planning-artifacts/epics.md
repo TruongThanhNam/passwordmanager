@@ -1290,6 +1290,7 @@ So that tôi không mất card đang tạo dở khi phải rời app vài phút 
 **Given** form đang có thay đổi chưa flush
 **When** app bị khóa (Tự khóa, hết phiên, Khóa Vault)
 **Then** `lock()` flush bản nháp trước khi hủy `SecureKey`, và lần flush này được tính là thao tác ghi đang chạy theo FR-16
+**And** app vào nền thì bản nháp đang chờ được flush ngay, không đợi hết debounce
 
 **Given** có bản nháp hợp lệ
 **When** đăng nhập thành công
@@ -1303,7 +1304,7 @@ So that tôi không mất card đang tạo dở khi phải rời app vài phút 
 
 **Given** file `draft` không giải mã được, vượt trần kích thước hoặc có `v` lạ
 **When** đăng nhập đúng mật khẩu
-**Then** vào vault bình thường, không hỏi S6, không báo dữ liệu hỏng; file để nguyên tới khi bản nháp mới ghi đè (người dùng, 2026-12-25; ngoại lệ của AD-20)
+**Then** vào vault bình thường, không hỏi S6, không báo dữ liệu hỏng; mở khóa không đụng tới file, file còn tới khi bản nháp mới trong phiên ghi đè hoặc bị hủy (người dùng, 2026-12-25; ngoại lệ của AD-20)
 
 **Given** form có bản nháp
 **When** bấm "Lưu"
@@ -1311,6 +1312,10 @@ So that tôi không mất card đang tạo dở khi phải rời app vài phút 
 
 **Given** S12
 **When** chọn "Bỏ thay đổi"
+**Then** bản nháp bị hủy
+
+**Given** bản nháp sửa của một card
+**When** xóa card đó thành công
 **Then** bản nháp bị hủy
 
 **Given** đã có bản nháp

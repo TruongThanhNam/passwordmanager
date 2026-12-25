@@ -433,10 +433,9 @@ class AccountService {
   /// phiên mới; xóa lỗi thì lần mở khóa sau lọc lại.
   ///
   /// Ngoài bản nháp thừa đó, chỉ ghi `guard`, không ghi hay xóa file vault
-  /// nào. Bản `Uint8List` của
-  /// mật khẩu luôn bị wipe; KEK luôn bị hủy; DEK bị hủy trừ khi đã chuyển cho
-  /// [VaultSession]. Gọi chồng khi lần trước chưa xong thì trả [UnlockBusy]
-  /// ngay: chỉ người gọi đầu nhận phiên.
+  /// nào. Bản `Uint8List` của mật khẩu luôn bị wipe; KEK luôn bị hủy; DEK bị
+  /// hủy trừ khi đã chuyển cho [VaultSession]. Gọi chồng khi lần trước chưa
+  /// xong thì trả [UnlockBusy] ngay: chỉ người gọi đầu nhận phiên.
   Future<UnlockResult> unlock(String password) async {
     // Kiểm và đặt cờ trước `await` đầu tiên: lần gọi chồng luôn thấy cờ.
     if (_unlocking) {

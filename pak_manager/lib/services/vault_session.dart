@@ -63,7 +63,8 @@ final class CardWriteTooLarge extends CardWriteResult {
 }
 
 /// Đường ra đĩa và nguồn id/thời gian của card và bản nháp cho
-/// [VaultSession] (AD-3, AD-7). `AccountService` cài bằng `VaultFileCodec` + `AtomicFileWriter`.
+/// [VaultSession] (AD-3, AD-7). `AccountService` cài bằng `VaultFileCodec` +
+/// `AtomicFileWriter`.
 abstract interface class CardStorePort {
   /// UUIDv4 chữ thường mới, lấy từ CSPRNG (AD-16).
   String newId();

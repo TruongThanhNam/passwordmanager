@@ -64,7 +64,7 @@ flowchart TD
   - Mỗi lần mở khóa thành công, `AccountService` (AD-26) tạo **một instance `VaultSession` mới**. Features lấy instance qua provider phiên (AD-23). Sau `lock()`, instance vô hiệu vĩnh viễn: mọi method trả `locked` và không làm I/O.
   - Chỉ `VaultSession` giữ DEK (`SecureKey` của libsodium), giữ model giải mã (card, Recent, bản nháp, payload import đang chờ xác nhận) và đọc/ghi thư mục `vault/`. Mọi thay đổi dữ liệu (card, Recent, bản nháp, import, đổi mật khẩu chính) là một method của `VaultSession`. Nơi khác chỉ nhận bản đọc bất biến.
   - Mọi I/O của phiên đi qua **một hàng đợi tuần tự**.
-  - Bản nháp: features gọi `updateDraft(d)` mỗi lần đổi; debounce ≤ 500 ms nằm **trong `VaultSession`**. `lock()` flush bản nháp đang chờ trước khi hủy `SecureKey`; lần flush này được tính là thao tác ghi đang chạy theo FR-16. Widget không bao giờ ghi bản nháp trong `dispose()`.
+  - Bản nháp: features gọi `updateDraft(d)` mỗi lần đổi; debounce ≤ 500 ms nằm **trong `VaultSession`**. `lock()` flush bản nháp đang chờ trước khi hủy `SecureKey`; lần flush này được tính là thao tác ghi đang chạy theo FR-16. Vào nền (AD-9) cũng flush ngay, vì OS có thể tắt app trước hạn debounce (story 3.6). Widget không bao giờ ghi bản nháp trong `dispose()`.
 
 ### AD-4 — Khóa hai tầng, `checksum` và `kcv` tách sai mật khẩu khỏi dữ liệu hỏng
 
@@ -109,6 +109,7 @@ flowchart TD
   - Mỗi thao tác nghiệp vụ commit đúng **một** file dữ liệu. Bước dọn dẹp đi sau phải idempotent.
   - Tạo tài khoản: dọn sạch `vault/` → tạo thư mục → ghi `cards` và `recent` rỗng → ghi `header` **cuối cùng**. Header là điểm commit.
   - Lưu card: **upsert theo `draft.cardId`** vào `cards`, sau đó xóa `draft`. Bản nháp còn chờ ghi thì ghi trước `cards`; lần ghi đó thành công thì app chết giữa hai bước để lại bản nháp giống hệt card. Ghi nháp lỗi không chặn việc lưu (story 3.6).
+  - Xóa card: ghi `cards`, sau đó xóa `draft` nếu bản nháp cùng `cardId` (story 3.6).
   - Lúc mở khóa, bản nháp bị bỏ không hỏi (không hiện S6) nếu:
     - `mode=create` mà `cardId` đã có trong `cards`;
     - `mode=edit` mà `cardId` không còn trong `cards`, hoặc nội dung giống hệt card đó (story 3.6).
@@ -291,7 +292,7 @@ flowchart TD
 - **Rule:**
   - Mỗi file có đúng một codec trong `lib/core/format/`: `header_codec`, `vault_file_codec`, `export_codec`, `settings_codec`, `guard_codec`. Không nơi nào khác được gọi `jsonEncode`/`jsonDecode` hay tự ghép byte cho các file này.
   - Số nguyên nhị phân là little-endian. Thời gian là UTC epoch ms (`int`). Id là UUIDv4 chữ thường có gạch nối. Mọi key đều bắt buộc. JSON là UTF-8.
-  - Thiếu key, sai kiểu hoặc `v` lạ → `corrupt`. Riêng `settings` và `guard` theo AD-13 và AD-8. Ngoại lệ cho `draft` (người dùng, 2026-12-25): file không giải mã được, vượt trần hay `v` lạ thì coi như không có bản nháp; mở khóa vẫn thành công, file để nguyên tới khi bản nháp mới ghi đè.
+  - Thiếu key, sai kiểu hoặc `v` lạ → `corrupt`. Riêng `settings` và `guard` theo AD-13 và AD-8. Ngoại lệ cho `draft` (người dùng, 2026-12-25): file không giải mã được, vượt trần hay `v` lạ thì coi như không có bản nháp; mở khóa vẫn thành công, mở khóa không đụng tới file, file còn tới khi bản nháp mới trong phiên ghi đè hoặc bị hủy.
 
 | File | Dạng v1 |
 | --- | --- |
